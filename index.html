@@ -1,0 +1,576 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#174ea6" />
+  <title>Carpenter Attendance & Accounts</title>
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="icon" href="./icon.svg" type="image/svg+xml" />
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <header class="app-header">
+    <div class="header-inner">
+      <div class="header-brand">
+        <div class="brand-logo" aria-hidden="true">
+          <svg viewBox="0 0 48 48" width="36" height="36" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <rect width="48" height="48" rx="12" fill="rgba(255,255,255,0.18)"/>
+            <path d="M12 31L29 14l5 5-17 17H12v-5z" fill="#fbbf24"/>
+            <path d="M27 16l5 5" stroke="#fff" stroke-width="2" stroke-linecap="round"/>
+            <path d="M13 15h10M13 20h6" stroke="#fff" stroke-width="2.2" stroke-linecap="round"/>
+          </svg>
+        </div>
+        <div class="header-title">
+          <h1>Carpenter Attendance &amp; Accounts</h1>
+          <p>Site-wise Attendance, Wages, Client Advances &amp; Pro Invoices</p>
+        </div>
+      </div>
+      <button id="headerSyncPill" class="sync-pill" type="button" title="Open Cloud Sync">
+        <span id="headerSyncDot">●</span>
+        <span id="headerSyncText">Local Mode</span>
+      </button>
+    </div>
+  </header>
+
+  <nav class="tab-nav" aria-label="Main Navigation">
+    <div class="tab-nav-inner">
+      <button class="tab-btn active" data-tab="carpenters" type="button">
+        <span class="tab-ico" aria-hidden="true">👷</span> 1. Carpenters
+      </button>
+      <button class="tab-btn" data-tab="attendance" type="button">
+        <span class="tab-ico" aria-hidden="true">📅</span> 2. Attendance
+      </button>
+      <button class="tab-btn" data-tab="sites" type="button">
+        <span class="tab-ico" aria-hidden="true">🏠</span> 3. Clients &amp; Sites
+      </button>
+      <button class="tab-btn" data-tab="reports" type="button">
+        <span class="tab-ico" aria-hidden="true">📊</span> 4. Reports &amp; Wages
+      </button>
+      <button class="tab-btn" data-tab="invoice" type="button">
+        <span class="tab-ico" aria-hidden="true">🧾</span> 5. Invoice
+      </button>
+      <button class="tab-btn" data-tab="cloud" type="button">
+        <span class="tab-ico" aria-hidden="true">☁️</span> Cloud Sync
+      </button>
+      <button class="tab-btn" data-tab="install" type="button">
+        <span class="tab-ico" aria-hidden="true">📲</span> Install &amp; Backup
+      </button>
+    </div>
+  </nav>
+
+  <main class="container">
+    <!-- Hero Showcase Banner -->
+    <div class="hero-banner no-print">
+      <img src="./images/hero-woodwork.jpg" alt="Modern carpentry workbench with oak wood and measuring tools" class="hero-img" />
+      <div class="hero-overlay">
+        <div class="hero-text">
+          <span class="hero-chip">🪵 Vinod Monteiro • Carpentry &amp; Accounts</span>
+          <h2>Manage Workers, Sites, Wages &amp; Client Invoices</h2>
+        </div>
+        <div class="hero-actions">
+          <button class="btn btn-amber btn-sm" type="button" onclick="document.querySelector('[data-tab=attendance]').click()">📅 Log Attendance</button>
+          <button class="btn btn-light btn-sm" type="button" onclick="document.querySelector('[data-tab=invoice]').click()">🧾 Create Invoice</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- TAB 1: CARPENTERS -->
+    <section id="tab-carpenters" class="tab-panel active">
+      <div class="card">
+        <h2>Add Carpenter Details</h2>
+        <form id="carpenterForm">
+          <div class="form-grid">
+            <div class="form-group">
+              <label for="cName">Carpenter Name *</label>
+              <input id="cName" type="text" placeholder="Full name" required />
+            </div>
+            <div class="form-group">
+              <label for="cPhone">Phone Number</label>
+              <input id="cPhone" type="tel" placeholder="Mobile number" />
+            </div>
+            <div class="form-group">
+              <label for="cRate">Daily Wage Rate (₹) *</label>
+              <input id="cRate" type="number" min="0" step="1" placeholder="e.g. 1000" required />
+            </div>
+            <div class="form-group">
+              <label for="cAdvance">Starting Advance Balance (₹)</label>
+              <input id="cAdvance" type="number" min="0" step="1" value="0" />
+            </div>
+          </div>
+          <div class="btn-row">
+            <button class="btn btn-primary" type="submit">+ Save Carpenter</button>
+          </div>
+        </form>
+      </div>
+
+      <div class="card">
+        <h2>Active Carpenters Roster</h2>
+        <div id="carpentersTableWrap"></div>
+      </div>
+    </section>
+
+    <!-- TAB 2: ATTENDANCE -->
+    <section id="tab-attendance" class="tab-panel">
+      <div class="card">
+        <div class="card-header">
+          <h2>Daily Attendance Entry</h2>
+          <button id="openQuickSiteBtn" class="btn btn-secondary btn-sm" type="button">+ New Client / Site</button>
+        </div>
+        <div class="form-grid">
+          <div class="form-group">
+            <label for="attDate">Work Date</label>
+            <input id="attDate" type="date" />
+          </div>
+          <div class="form-group">
+            <label for="attBatchSite">Batch Site (Set for all)</label>
+            <select id="attBatchSite">
+              <option value="">-- Select Client / Site --</option>
+            </select>
+          </div>
+        </div>
+        <p class="helper-text">
+          Fill attendance below (<strong>P</strong> = Full Day, <strong>H</strong> = Half Day, <strong>A</strong> = Absent).
+          You can assign individual sites &amp; overtime (₹) per carpenter.
+        </p>
+        <div id="attendanceEntryList"></div>
+        <div class="btn-row">
+          <button id="saveAttendanceBtn" class="btn btn-success" type="button">✓ Save Attendance</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-header">
+          <h2>Saved Attendance History</h2>
+          <input id="attFilterSearch" type="search" placeholder="Filter by name or site..." style="min-height:36px;padding:6px 10px;border:1px solid #cbd5e1;border-radius:8px;" />
+        </div>
+        <div id="attendanceHistoryWrap"></div>
+      </div>
+    </section>
+
+    <!-- TAB 3: CLIENTS & SITES -->
+    <section id="tab-sites" class="tab-panel">
+      <div class="card">
+        <h2>Add Client / Site</h2>
+        <form id="siteForm">
+          <div class="form-grid">
+            <div class="form-group">
+              <label for="sName">Client / Site Name *</label>
+              <input id="sName" type="text" placeholder="e.g. Ramesh Patel - Villa 402" required />
+            </div>
+            <div class="form-group">
+              <label for="sCare">Care of / Contact Person</label>
+              <input id="sCare" type="text" placeholder="Site supervisor / Owner" />
+            </div>
+            <div class="form-group">
+              <label for="sPhone">Phone Number</label>
+              <input id="sPhone" type="tel" placeholder="Mobile number" />
+            </div>
+            <div class="form-group">
+              <label for="sAddress">Site Address / Location</label>
+              <input id="sAddress" type="text" placeholder="Site location / address" />
+            </div>
+          </div>
+          <button class="btn btn-primary" type="submit">+ Save Client / Site</button>
+        </form>
+      </div>
+
+      <div class="card">
+        <h2>Record Client Advance Payment</h2>
+        <p class="helper-text">Record advance payments received from clients for material or labor expenses.</p>
+        <form id="clientAdvanceForm">
+          <div class="form-grid">
+            <div class="form-group">
+              <label for="clientAdvSite">Client / Site *</label>
+              <select id="clientAdvSite" required>
+                <option value="">-- Select Client / Site --</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label for="clientAdvDate">Received Date</label>
+              <input id="clientAdvDate" type="date" />
+            </div>
+            <div class="form-group">
+              <label for="clientAdvAmount">Advance Amount (₹) *</label>
+              <input id="clientAdvAmount" type="number" min="1" step="1" placeholder="e.g. 5000" required />
+            </div>
+            <div class="form-group">
+              <label for="clientAdvNote">Notes / Payment Mode</label>
+              <input id="clientAdvNote" type="text" placeholder="e.g. GPay / Cash" />
+            </div>
+          </div>
+          <button class="btn btn-success" type="submit">Add Client Advance</button>
+        </form>
+      </div>
+
+      <div class="card">
+        <div class="card-header">
+          <h2>🏠 Client &amp; Site Records</h2>
+        </div>
+        <div class="site-showcase">
+          <img src="./images/site-carpentry.jpg" alt="Custom oak kitchen and wardrobe carpentry" class="site-showcase-img" />
+          <div class="site-showcase-caption">
+            <strong>Site-Wise Labor &amp; Advance Tracking</strong>
+            <span>Track every client project, advances received, and labor cost in real time.</span>
+          </div>
+        </div>
+        <div id="sitesTableWrap"></div>
+      </div>
+    </section>
+
+    <!-- TAB 4: REPORTS & WAGES -->
+    <section id="tab-reports" class="tab-panel">
+      <div class="kpi-grid" id="reportsKpiGrid"></div>
+
+      <div class="card no-print">
+        <h2>Carpenter Wage Payments</h2>
+        <form id="wagePaymentForm">
+          <div class="form-grid">
+            <div class="form-group">
+              <label for="payCarpenter">Carpenter *</label>
+              <select id="payCarpenter" required>
+                <option value="">-- Select Carpenter --</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label for="payDate">Payment Date</label>
+              <input id="payDate" type="date" />
+            </div>
+            <div class="form-group">
+              <label for="payAmount">Payment Amount (₹) *</label>
+              <input id="payAmount" type="number" min="1" step="1" placeholder="e.g. 3000" required />
+            </div>
+            <div class="form-group">
+              <label for="payNote">Payment Notes</label>
+              <input id="payNote" type="text" placeholder="e.g. Saturday settlement" />
+            </div>
+          </div>
+          <button class="btn btn-success" type="submit">Record Wage Payment</button>
+        </form>
+      </div>
+
+      <div class="card no-print">
+        <h2>Carpenter Advance Given</h2>
+        <form id="carpenterAdvanceForm">
+          <div class="form-grid">
+            <div class="form-group">
+              <label for="advCarpenter">Carpenter *</label>
+              <select id="advCarpenter" required>
+                <option value="">-- Select Carpenter --</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label for="advDate">Advance Date</label>
+              <input id="advDate" type="date" />
+            </div>
+            <div class="form-group">
+              <label for="advAmount">Advance Amount (₹) *</label>
+              <input id="advAmount" type="number" min="1" step="1" placeholder="e.g. 1000" required />
+            </div>
+            <div class="form-group">
+              <label for="advNote">Advance Note</label>
+              <input id="advNote" type="text" placeholder="e.g. Emergency advance" />
+            </div>
+          </div>
+          <button class="btn btn-primary" type="submit">Record Advance</button>
+        </form>
+      </div>
+
+      <div class="card">
+        <h2>Carpenter Financial Summary</h2>
+        <div id="carpenterSummaryWrap"></div>
+      </div>
+
+      <div class="card">
+        <h2>Weekly Attendance &amp; Wage Summary</h2>
+        <div class="form-grid no-print">
+          <div class="form-group">
+            <label for="weekStart">Week Start Date</label>
+            <input id="weekStart" type="date" />
+          </div>
+          <div class="form-group">
+            <label for="weekEnd">Week End Date</label>
+            <input id="weekEnd" type="date" />
+          </div>
+        </div>
+        <div class="btn-row no-print" style="margin-bottom:14px;">
+          <button id="calcWeekBtn" class="btn btn-primary" type="button">Calculate Week</button>
+          <button id="printSummaryBtn" class="btn btn-secondary" type="button">🖨 Print / Save PDF</button>
+        </div>
+        <div id="weeklySummaryWrap"></div>
+      </div>
+
+      <div class="card">
+        <h2>Client Account Summaries</h2>
+        <div id="clientSummaryWrap"></div>
+      </div>
+
+      <div class="card no-print">
+        <h2>Payment &amp; Advance History</h2>
+        <div id="paymentHistoryWrap"></div>
+      </div>
+    </section>
+
+    <!-- TAB 5: CREATE INVOICE -->
+    <section id="tab-invoice" class="tab-panel">
+      <div class="card no-print">
+        <div class="card-header">
+          <h2>🧾 Create Invoice</h2>
+          <button id="invLoadSiteBtn" class="btn btn-secondary btn-sm" type="button">⚡ Auto-Fill Site Labor &amp; Advances</button>
+        </div>
+        <div class="form-grid">
+          <div class="form-group">
+            <label for="invBizName">Business Name</label>
+            <input id="invBizName" type="text" value="Vinod Monteiro" />
+          </div>
+          <div class="form-group">
+            <label for="invBizPhone">Business Mobile</label>
+            <input id="invBizPhone" type="tel" value="8123612333" />
+          </div>
+          <div class="form-group">
+            <label for="invNumber">Invoice Number</label>
+            <input id="invNumber" type="text" placeholder="INV-001" />
+          </div>
+          <div class="form-group">
+            <label for="invDate">Invoice Date</label>
+            <input id="invDate" type="date" />
+          </div>
+          <div class="form-group">
+            <label for="invTemplate">Invoice Format / Style</label>
+            <select id="invTemplate">
+              <option value="slate">Classic Slate Navy (Standard)</option>
+              <option value="blue">Soft Corporate Blue</option>
+              <option value="sandstone">Warm Sandstone</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="form-grid">
+          <div class="form-group">
+            <label for="invSiteSelect">Select Client / Site (Optional)</label>
+            <select id="invSiteSelect">
+              <option value="">-- Custom / Select Client --</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label for="invClientName">Bill To (Client Name) *</label>
+            <input id="invClientName" type="text" placeholder="Client / Site Name" />
+          </div>
+          <div class="form-group">
+            <label for="invClientPhone">Client Mobile</label>
+            <input id="invClientPhone" type="tel" placeholder="Client phone" />
+          </div>
+          <div class="form-group">
+            <label for="invClientAddress">Client Address / Site</label>
+            <input id="invClientAddress" type="text" placeholder="Site location / address" />
+          </div>
+        </div>
+
+        <h3 style="margin:12px 0 8px;font-size:0.96rem;color:var(--primary-dark);">Invoice Items</h3>
+        <div id="invItemsWrap"></div>
+        <div class="btn-row" style="margin:10px 0 14px;">
+          <button id="invAddItemBtn" class="btn btn-secondary btn-sm" type="button">+ Add Item</button>
+        </div>
+
+        <div class="form-grid">
+          <div class="form-group">
+            <label for="invAdvancePaid">Less: Advance / Paid (₹)</label>
+            <input id="invAdvancePaid" type="number" min="0" step="1" value="0" />
+          </div>
+          <div class="form-group">
+            <label for="invNotes">Notes / Terms</label>
+            <input id="invNotes" type="text" value="Thank you for your business!" />
+          </div>
+        </div>
+
+        <div class="btn-row">
+          <button id="invPrintBtn" class="btn btn-primary" type="button">🖨 Print Invoice</button>
+          <button id="invDownloadPdfBtn" class="btn btn-success" type="button">📥 Download PDF</button>
+          <button id="invSaveBtn" class="btn btn-secondary" type="button">💾 Save to History</button>
+        </div>
+      </div>
+
+      <!-- Live Printable Invoice Preview -->
+      <div class="card invoice-sheet" id="invoicePreviewCard">
+        <div id="invoicePreviewBody"></div>
+      </div>
+
+      <div class="card no-print">
+        <h2>Saved Invoices</h2>
+        <div id="savedInvoicesWrap"></div>
+      </div>
+    </section>
+
+    <!-- TAB 6: CLOUD SYNC -->
+    <section id="tab-cloud" class="tab-panel">
+      <div class="card">
+        <h2>☁ Real-Time Cloud Sync (Phone &amp; PC Anywhere)</h2>
+        <p class="helper-text">
+          Use a shared <strong>Sync PIN</strong> (such as your 10-digit mobile number) so your Android phone and any PC automatically stay in sync.
+        </p>
+
+        <div class="form-grid">
+          <div class="form-group">
+            <label for="roomPinInput">Your Sync PIN / Mobile Number</label>
+            <input id="roomPinInput" type="text" placeholder="e.g. 9980943913" />
+          </div>
+          <div class="form-group">
+            <label for="cloudDbUrlInput">Google Apps Script URL or Firebase DB URL</label>
+            <input id="cloudDbUrlInput" type="url" placeholder="https://script.google.com/macros/s/.../exec" />
+          </div>
+        </div>
+
+        <div class="btn-row">
+          <button id="connectPinBtn" class="btn btn-primary" type="button">🔗 Connect &amp; Sync PIN</button>
+          <button id="downloadCloudBtn" class="btn btn-secondary" type="button">⬇ Download from Cloud</button>
+          <button id="uploadCloudBtn" class="btn btn-success" type="button">⬆ Upload to Cloud</button>
+          <button id="copyPhoneLinkBtn" class="btn btn-secondary" type="button">📲 Copy 1-Click Phone Link</button>
+        </div>
+
+        <div id="cloudStatusBanner" class="status-banner">
+          <strong>Status:</strong> Local-first storage active. Paste your free Google Apps Script Web App URL (or Firebase DB URL) above to sync across any PC &amp; mobile anywhere.
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>How to Enable 100% Free Cloud Sync with Google Sheets</h2>
+        <ol style="margin:0;padding-left:20px;font-size:0.92rem;color:#374151;">
+          <li>Create a new <strong>Google Sheet</strong> at <strong>sheets.new</strong>, then click <strong>Extensions → Apps Script</strong>.</li>
+          <li>Paste the sync script, click <strong>Deploy → New deployment → Web app</strong> (Execute as: <em>Me</em>, Who has access: <em>Anyone</em>).</li>
+          <li>Copy the Web App URL (ends with <code>/exec</code>) and paste it into the box above.</li>
+          <li>Click <strong>⬆ Upload to Cloud</strong> on your first device, then click <strong>📲 Copy 1-Click Phone Link</strong> and open it on your other phone/PC!</li>
+        </ol>
+      </div>
+    </section>
+
+    <!-- TAB 6: INSTALL & BACKUP -->
+    <section id="tab-install" class="tab-panel">
+      <div class="card">
+        <h2>📲 Install as Free Native App (Android &amp; PC)</h2>
+        <div class="install-grid">
+          <div class="install-box">
+            <h3>🤖 Android Phone</h3>
+            <ol>
+              <li>Open this app URL in <strong>Chrome</strong> on your Android phone.</li>
+              <li>Tap the <strong>Install App</strong> button below (or tap Chrome menu <strong>⋮ → Add to Home screen / Install app</strong>).</li>
+              <li>It installs like a real Android app and works even offline!</li>
+            </ol>
+            <button id="installPwaBtn" class="btn btn-primary" type="button">📲 Install App on Device</button>
+          </div>
+          <div class="install-box">
+            <h3>💻 Windows / Mac PC</h3>
+            <ol>
+              <li>Open this app in <strong>Chrome</strong> or <strong>Microsoft Edge</strong>.</li>
+              <li>Click the <strong>Install icon</strong> in the right side of the address bar (or use the button on the left).</li>
+              <li>Pin it to your taskbar or desktop for 1-click access.</li>
+            </ol>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>💾 Manual Backup &amp; Restore</h2>
+        <p class="helper-text">Export your entire ledger as a JSON file to keep a personal backup or transfer manually between devices.</p>
+        <div class="btn-row" style="margin-bottom:14px;">
+          <button id="exportBackupBtn" class="btn btn-primary" type="button">📥 Download JSON Backup</button>
+          <label class="btn btn-secondary" style="cursor:pointer;">
+            📤 Restore From JSON File
+            <input id="restoreFileInput" type="file" accept=".json,application/json" style="display:none;" />
+          </label>
+        </div>
+        <hr style="border:none;border-top:1px solid var(--border);margin:14px 0;" />
+        <button id="clearLocalDataBtn" class="btn btn-danger" type="button">⚠️ Delete All Local Data (Current PIN)</button>
+      </div>
+    </section>
+  </main>
+
+  <!-- Quick Add Client / Site Modal -->
+  <div id="quickSiteModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="quickSiteTitle">
+    <div class="modal-card">
+      <h3 id="quickSiteTitle">➕ Quick Add Client / Site</h3>
+      <form id="quickSiteForm">
+        <div class="form-group" style="margin-bottom:10px;">
+          <label for="qsName">Client / Site Name *</label>
+          <input id="qsName" type="text" placeholder="e.g. Sharma Villa, Flat 102" required />
+        </div>
+        <div class="form-group" style="margin-bottom:10px;">
+          <label for="qsCare">Contact Person / Care of</label>
+          <input id="qsCare" type="text" placeholder="Site supervisor / Client" />
+        </div>
+        <div class="form-group" style="margin-bottom:14px;">
+          <label for="qsPhone">Phone Number</label>
+          <input id="qsPhone" type="tel" placeholder="Mobile number" />
+        </div>
+        <div class="btn-row" style="justify-content:flex-end;">
+          <button id="cancelQuickSiteBtn" class="btn btn-secondary" type="button">Cancel</button>
+          <button class="btn btn-success" type="submit">Save &amp; Apply</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Edit Carpenter Modal -->
+  <div id="editCarpenterModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="editCarpTitle">
+    <div class="modal-card">
+      <h3 id="editCarpTitle">✏️ Edit Carpenter</h3>
+      <form id="editCarpenterForm">
+        <input id="ecId" type="hidden" />
+        <div class="form-group" style="margin-bottom:10px;">
+          <label for="ecName">Carpenter Name *</label>
+          <input id="ecName" type="text" required />
+        </div>
+        <div class="form-group" style="margin-bottom:10px;">
+          <label for="ecPhone">Phone Number</label>
+          <input id="ecPhone" type="tel" />
+        </div>
+        <div class="form-group" style="margin-bottom:10px;">
+          <label for="ecRate">Daily Wage Rate (₹) *</label>
+          <input id="ecRate" type="number" min="0" step="1" required />
+        </div>
+        <div class="form-group" style="margin-bottom:14px;">
+          <label for="ecAdvance">Starting Advance Balance (₹)</label>
+          <input id="ecAdvance" type="number" min="0" step="1" />
+        </div>
+        <div class="btn-row" style="justify-content:flex-end;">
+          <button id="cancelEditCarpBtn" class="btn btn-secondary" type="button">Cancel</button>
+          <button class="btn btn-primary" type="submit">Update Carpenter</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Edit Client / Site Modal -->
+  <div id="editSiteModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="editSiteTitle">
+    <div class="modal-card">
+      <h3 id="editSiteTitle">✏️ Edit Client / Site</h3>
+      <form id="editSiteForm">
+        <input id="esId" type="hidden" />
+        <div class="form-group" style="margin-bottom:10px;">
+          <label for="esName">Client / Site Name *</label>
+          <input id="esName" type="text" required />
+        </div>
+        <div class="form-group" style="margin-bottom:10px;">
+          <label for="esCare">Care of / Contact Person</label>
+          <input id="esCare" type="text" />
+        </div>
+        <div class="form-group" style="margin-bottom:10px;">
+          <label for="esPhone">Phone Number</label>
+          <input id="esPhone" type="tel" />
+        </div>
+        <div class="form-group" style="margin-bottom:14px;">
+          <label for="esAddress">Site Address / Location</label>
+          <input id="esAddress" type="text" />
+        </div>
+        <div class="btn-row" style="justify-content:flex-end;">
+          <button id="cancelEditSiteBtn" class="btn btn-secondary" type="button">Cancel</button>
+          <button class="btn btn-primary" type="submit">Update Client / Site</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+  <script src="./app.js"></script>
+</body>
+</html>
