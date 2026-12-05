@@ -43,6 +43,9 @@
     carpenterAdvances: [],
     clientAdvances: [],
     invoices: [],
+    savedInvoiceItems: [],
+    invoiceDraft: null,
+    lastBatchSite: '',
     updatedAt: null
   });
 
@@ -102,7 +105,10 @@
         wagePayments: Array.isArray(parsed.wagePayments) ? parsed.wagePayments : [],
         carpenterAdvances: Array.isArray(parsed.carpenterAdvances) ? parsed.carpenterAdvances : [],
         clientAdvances: Array.isArray(parsed.clientAdvances) ? parsed.clientAdvances : [],
-        invoices: Array.isArray(parsed.invoices) ? parsed.invoices : []
+        invoices: Array.isArray(parsed.invoices) ? parsed.invoices : [],
+        savedInvoiceItems: Array.isArray(parsed.savedInvoiceItems) ? parsed.savedInvoiceItems : [],
+        invoiceDraft: parsed.invoiceDraft && typeof parsed.invoiceDraft === 'object' ? parsed.invoiceDraft : null,
+        lastBatchSite: typeof parsed.lastBatchSite === 'string' ? parsed.lastBatchSite : ''
       };
     } catch {
       state = EMPTY_DATA();
@@ -166,9 +172,13 @@
           wagePayments: Array.isArray(remote.wagePayments) ? remote.wagePayments : [],
           carpenterAdvances: Array.isArray(remote.carpenterAdvances) ? remote.carpenterAdvances : [],
           clientAdvances: Array.isArray(remote.clientAdvances) ? remote.clientAdvances : [],
-          invoices: Array.isArray(remote.invoices) ? remote.invoices : []
+          invoices: Array.isArray(remote.invoices) ? remote.invoices : [],
+          savedInvoiceItems: Array.isArray(remote.savedInvoiceItems) ? remote.savedInvoiceItems : [],
+          invoiceDraft: remote.invoiceDraft && typeof remote.invoiceDraft === 'object' ? remote.invoiceDraft : null,
+          lastBatchSite: typeof remote.lastBatchSite === 'string' ? remote.lastBatchSite : ''
         };
         localStorage.setItem(dataStorageKey(activePin), JSON.stringify(state));
+        restoreInvoiceDraft();
         renderAll();
       }
       setSyncStatus('synced', 'Cloud Synced');
@@ -270,6 +280,9 @@
       .join('');
 
     $('attBatchSite').innerHTML = siteOptions;
+    if (state.lastBatchSite && state.sites.some((s) => s.id === state.lastBatchSite)) {
+      $('attBatchSite').value = state.lastBatchSite;
+    }
     $('clientAdvSite').innerHTML = siteOptions;
     if ($('invSiteSelect')) {
       const prev = $('invSiteSelect').value;
@@ -283,6 +296,21 @@
 
     $('payCarpenter').innerHTML = carpOptions;
     $('advCarpenter').innerHTML = carpOptions;
+
+    if ($('repFilterSite')) {
+      const prevSite = $('repFilterSite').value;
+      $('repFilterSite').innerHTML = ['<option value="">All Sites</option>']
+        .concat(state.sites.map((s) => `<option value="${esc(s.id)}">${esc(s.name)}</option>`))
+        .join('');
+      $('repFilterSite').value = prevSite;
+    }
+    if ($('repFilterCarp')) {
+      const prevCarp = $('repFilterCarp').value;
+      $('repFilterCarp').innerHTML = ['<option value="">All Carpenters</option>']
+        .concat(state.carpenters.map((c) => `<option value="${esc(c.id)}">${esc(c.name)}</option>`))
+        .join('');
+      $('repFilterCarp').value = prevCarp;
+    }
   }
 
   function renderCarpenters() {
@@ -328,10 +356,17 @@
   // In-memory draft for attendance entry rows
   const attDraft = {};
 
+  function computeOtAmount(dailyRate, status, otMode) {
+    if (status === 'A') return 0;
+    if (otMode === 'full') return num(dailyRate);
+    if (otMode === 'half') return num(dailyRate) * 0.5;
+    return 0;
+  }
+
   function renderAttendanceEntry() {
     const list = $('attendanceEntryList');
     if (state.carpenters.length === 0) {
-      list.innerHTML = '<div class="empty-state">No carpenters available. Please add carpenters in Tab 1 first.</div>';
+      list.innerHTML = '<div class="empty-state">No carpenters available. Please add carpenters in Tab 3 (Carpenters &amp; Sites) first.</div>';
       return;
     }
 
@@ -349,29 +384,35 @@
     list.innerHTML = `<div class="att-list">${state.carpenters
       .map((c) => {
         if (!attDraft[c.id]) {
-          attDraft[c.id] = { status: 'P', siteId: batchSite || '', overtime: 0 };
+          attDraft[c.id] = { status: 'P', siteId: batchSite || '', otMode: 'none' };
         }
         const d = attDraft[c.id];
-        const earned = computeEarned(c.dailyRate, d.status, d.overtime);
+        const isTicked = d.status !== 'A';
+        const otAmt = computeOtAmount(c.dailyRate, d.status, d.otMode);
+        const earned = computeEarned(c.dailyRate, d.status, otAmt);
+        const tickText = d.status === 'H' ? 'Half Day' : isTicked ? 'Present' : 'Absent';
         return `
         <div class="att-row" data-carp-id="${esc(c.id)}">
           <div class="att-name">
             <strong>${esc(c.name)}</strong>
             <span>Wage: ${money(c.dailyRate)}/day • Est: <b class="att-est">${money(earned)}</b></span>
           </div>
-          <div class="att-status-group">
-            ${['P', 'H', 'A']
-              .map(
-                (st) =>
-                  `<button type="button" class="status-chip ${d.status === st ? 'active-' + st : ''}" data-set-status="${st}">${st}</button>`
-              )
-              .join('')}
+          <div class="att-tick-wrap">
+            <label class="att-tick-label ${isTicked ? 'checked' : ''}">
+              <input type="checkbox" class="att-tick-cb" ${isTicked ? 'checked' : ''} />
+              <span>${tickText}</span>
+            </label>
+            <button type="button" class="att-half-btn ${d.status === 'H' ? 'active' : ''}" data-toggle-half="${esc(c.id)}" title="Toggle Half Day">½ Half</button>
           </div>
           <div class="form-group">
             <select class="att-row-site">${siteOpts(d.siteId)}</select>
           </div>
           <div class="form-group">
-            <input type="number" class="att-row-ot" min="0" step="1" placeholder="OT (₹)" value="${esc(d.overtime || '')}" />
+            <select class="att-row-ot-mode" ${!isTicked ? 'disabled' : ''}>
+              <option value="none" ${d.otMode === 'none' ? 'selected' : ''}>No OT (₹0)</option>
+              <option value="half" ${d.otMode === 'half' ? 'selected' : ''}>Half OT (+${money(c.dailyRate * 0.5)})</option>
+              <option value="full" ${d.otMode === 'full' ? 'selected' : ''}>Full OT (+${money(c.dailyRate)})</option>
+            </select>
           </div>
         </div>`;
       })
@@ -402,12 +443,18 @@
         const sName = findSite(a.siteId)?.name || '—';
         const badgeClass = a.status === 'P' ? 'badge-p' : a.status === 'H' ? 'badge-h' : 'badge-a';
         const statusLabel = a.status === 'P' ? 'Present' : a.status === 'H' ? 'Half Day' : 'Absent';
+        const otText =
+          a.otMode === 'full'
+            ? `Full OT (${money(a.overtime)})`
+            : a.otMode === 'half'
+              ? `Half OT (${money(a.overtime)})`
+              : money(a.overtime);
         return `
         <tr>
           <td>${esc(a.date)}</td>
           <td><strong>${esc(cName)}</strong></td>
           <td><span class="badge ${badgeClass}">${statusLabel}</span></td>
-          <td>${money(a.overtime)}</td>
+          <td>${esc(otText)}</td>
           <td>${esc(sName)}</td>
           <td><strong>${money(a.earned)}</strong></td>
           <td><button class="btn btn-danger btn-sm" data-del-att="${esc(a.id)}" type="button">Delete</button></td>
@@ -533,7 +580,10 @@
         </div>`;
     }
 
-    // Client Account Summaries
+    // Site-Wise & Carpenter-Wise Attendance Report
+    renderSiteCarpenterReport();
+
+    // Client / Site-Wise Summary
     const clWrap = $('clientSummaryWrap');
     if (siteSummaries.length === 0) {
       clWrap.innerHTML = '<div class="empty-state">No client accounts available.</div>';
@@ -544,22 +594,29 @@
             <thead>
               <tr>
                 <th>Client / Site</th>
-                <th>Advances Received</th>
+                <th>Work Days</th>
+                <th>OT Amount</th>
                 <th>Labor Cost</th>
+                <th>Advances Received</th>
                 <th>Balance</th>
               </tr>
             </thead>
             <tbody>
               ${siteSummaries
-                .map(
-                  (s) => `
+                .map((s) => {
+                  const sAtt = state.attendance.filter((a) => a.siteId === s.site.id);
+                  const sDays = sAtt.reduce((sum, a) => sum + (a.status === 'P' ? 1 : a.status === 'H' ? 0.5 : 0), 0);
+                  const sOt = sAtt.reduce((sum, a) => sum + num(a.overtime), 0);
+                  return `
                 <tr>
                   <td><strong>${esc(s.site.name)}</strong></td>
-                  <td>${money(s.advancesReceived)}</td>
+                  <td>${sDays}</td>
+                  <td>${money(sOt)}</td>
                   <td>${money(s.laborCost)}</td>
+                  <td>${money(s.advancesReceived)}</td>
                   <td class="${s.balance >= 0 ? 'text-pos' : 'text-neg'}">${money(s.balance)}</td>
-                </tr>`
-                )
+                </tr>`;
+                })
                 .join('')}
             </tbody>
           </table>
@@ -611,6 +668,95 @@
     }
 
     renderWeeklySummary();
+  }
+
+  function renderSiteCarpenterReport() {
+    const wrap = $('siteCarpenterReportWrap');
+    if (!wrap) return;
+    const fSite = $('repFilterSite') ? $('repFilterSite').value : '';
+    const fCarp = $('repFilterCarp') ? $('repFilterCarp').value : '';
+    const fStart = $('repStart') ? $('repStart').value : '';
+    const fEnd = $('repEnd') ? $('repEnd').value : '';
+
+    const filtered = state.attendance.filter((a) => {
+      if (fSite && a.siteId !== fSite) return false;
+      if (fCarp && a.carpenterId !== fCarp) return false;
+      if (fStart && a.date < fStart) return false;
+      if (fEnd && a.date > fEnd) return false;
+      return true;
+    });
+
+    if (filtered.length === 0) {
+      wrap.innerHTML = '<div class="empty-state">No attendance records match the selected filters.</div>';
+      return;
+    }
+
+    const groups = new Map();
+    filtered.forEach((a) => {
+      const key = `${a.siteId || ''}__${a.carpenterId}`;
+      if (!groups.has(key)) {
+        groups.set(key, {
+          siteName: findSite(a.siteId)?.name || 'Unassigned Site',
+          carpName: findCarpenter(a.carpenterId)?.name || 'Deleted Carpenter',
+          days: 0,
+          fullOtCount: 0,
+          halfOtCount: 0,
+          otAmount: 0,
+          earned: 0
+        });
+      }
+      const g = groups.get(key);
+      g.days += a.status === 'P' ? 1 : a.status === 'H' ? 0.5 : 0;
+      if (a.otMode === 'full') g.fullOtCount += 1;
+      else if (a.otMode === 'half') g.halfOtCount += 1;
+      g.otAmount += num(a.overtime);
+      g.earned += num(a.earned);
+    });
+
+    const list = [...groups.values()].sort((a, b) => a.siteName.localeCompare(b.siteName));
+    const totDays = list.reduce((s, r) => s + r.days, 0);
+    const totOt = list.reduce((s, r) => s + r.otAmount, 0);
+    const totEarned = list.reduce((s, r) => s + r.earned, 0);
+
+    wrap.innerHTML = `
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Client / Site</th>
+              <th>Carpenter</th>
+              <th>Days Worked</th>
+              <th>Full OT</th>
+              <th>Half OT</th>
+              <th>OT Amount</th>
+              <th>Total Earned</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${list
+              .map(
+                (r) => `
+              <tr>
+                <td><strong>${esc(r.siteName)}</strong></td>
+                <td>${esc(r.carpName)}</td>
+                <td>${r.days}</td>
+                <td>${r.fullOtCount}</td>
+                <td>${r.halfOtCount}</td>
+                <td>${money(r.otAmount)}</td>
+                <td><strong>${money(r.earned)}</strong></td>
+              </tr>`
+              )
+              .join('')}
+            <tr style="background:#f8fafc;">
+              <td colspan="2"><strong>Grand Total</strong></td>
+              <td><strong>${totDays}</strong></td>
+              <td colspan="2"></td>
+              <td><strong>${money(totOt)}</strong></td>
+              <td><strong>${money(totEarned)}</strong></td>
+            </tr>
+          </tbody>
+        </table>
+      </div>`;
   }
 
   function renderWeeklySummary() {
@@ -737,9 +883,28 @@
     };
   }
 
+  function formatSavedItemLabel(it) {
+    const unit = it.unit || 'qty';
+    if (unit === 'mm_sqft') {
+      return `${it.description} (${num(it.widthMm)}x${num(it.heightMm)} mm -> Sq.ft @ ${money(it.rate)})`;
+    }
+    if (unit === 'sqft') {
+      return `${it.description} (${num(it.qty)} Sq.ft @ ${money(it.rate)})`;
+    }
+    if (unit === 'mm') {
+      return `${it.description} (${num(it.qty)} mm @ ${money(it.rate)})`;
+    }
+    return `${it.description} (${num(it.qty)} Qty @ ${money(it.rate)})`;
+  }
+
   function renderInvoiceItems() {
     const wrap = $('invItemsWrap');
     if (!wrap) return;
+    const savedList = state.savedInvoiceItems || [];
+    const savedOpts = ['<option value="">-- Pick Saved Item --</option>']
+      .concat(savedList.map((s, sIdx) => `<option value="${sIdx}">${esc(formatSavedItemLabel(s))}</option>`))
+      .join('');
+
     wrap.innerHTML = invItems
       .map((it, idx) => {
         const unit = it.unit || 'qty';
@@ -754,7 +919,10 @@
 
         return `
       <div class="inv-item-row" data-inv-idx="${idx}">
-        <input type="text" class="inv-it-desc" placeholder="Item / Work description" value="${esc(it.description)}" />
+        <div class="inv-desc-col">
+          ${savedList.length ? `<select class="inv-it-saved">${savedOpts}</select>` : ''}
+          <input type="text" class="inv-it-desc" list="savedItemsDatalist" placeholder="Item / Work description" value="${esc(it.description)}" />
+        </div>
         <select class="inv-it-unit">
           <option value="qty" ${unit === 'qty' ? 'selected' : ''}>Qty</option>
           <option value="sqft" ${unit === 'sqft' ? 'selected' : ''}>Sq.ft</option>
@@ -769,6 +937,184 @@
       })
       .join('');
     renderInvoicePreview();
+  }
+
+  function rememberInvoiceItem(it) {
+    const desc = String(it?.description || '').trim();
+    const rate = num(it?.rate);
+    if (!desc || rate <= 0) return false;
+    if (!Array.isArray(state.savedInvoiceItems)) state.savedInvoiceItems = [];
+    const existing = state.savedInvoiceItems.find(
+      (s) => s.description.toLowerCase() === desc.toLowerCase()
+    );
+    if (existing) {
+      existing.description = desc;
+      existing.unit = it.unit || 'qty';
+      existing.qty = num(it.qty);
+      existing.widthMm = num(it.widthMm);
+      existing.heightMm = num(it.heightMm);
+      existing.rate = rate;
+    } else {
+      state.savedInvoiceItems.push({
+        description: desc,
+        unit: it.unit || 'qty',
+        qty: num(it.qty),
+        widthMm: num(it.widthMm),
+        heightMm: num(it.heightMm),
+        rate
+      });
+    }
+    return true;
+  }
+
+  function renderSavedItemsCatalog() {
+    const list = state.savedInvoiceItems || [];
+    const dl = $('savedItemsDatalist');
+    if (dl) {
+      dl.innerHTML = list
+        .map((it) => `<option value="${esc(it.description)}">${esc(formatSavedItemLabel(it))}</option>`)
+        .join('');
+    }
+    const sel = $('invQuickPickItem');
+    if (sel) {
+      sel.innerHTML = ['<option value="">⚡ Add Saved Item...</option>']
+        .concat(list.map((it, idx) => `<option value="${idx}">${esc(formatSavedItemLabel(it))}</option>`))
+        .join('');
+    }
+    const savedOpts = ['<option value="">-- Pick Saved Item --</option>']
+      .concat(list.map((s, sIdx) => `<option value="${sIdx}">${esc(formatSavedItemLabel(s))}</option>`))
+      .join('');
+    document.querySelectorAll('.inv-it-saved').forEach((el) => {
+      el.innerHTML = savedOpts;
+    });
+  }
+
+  function pruneTypingPrefixJunk() {
+    const list = state.savedInvoiceItems || [];
+    if (list.length < 3) return;
+    const sameSpec = (a, b) =>
+      (a.unit || 'qty') === (b.unit || 'qty') &&
+      num(a.qty) === num(b.qty) &&
+      num(a.widthMm) === num(b.widthMm) &&
+      num(a.heightMm) === num(b.heightMm) &&
+      num(a.rate) === num(b.rate);
+
+    state.savedInvoiceItems = list.filter((item) => {
+      const d = item.description.toLowerCase();
+      // Only prune if there is a longer item with the exact same spec that starts with d + next char
+      // AND there is also a 1-char-longer intermediate prefix (characteristic of keystroke-by-keystroke saving)
+      const hasStep = list.some(
+        (other) =>
+          other !== item &&
+          sameSpec(item, other) &&
+          other.description.length === item.description.length + 1 &&
+          other.description.toLowerCase().startsWith(d)
+      );
+      const hasLonger = list.some(
+        (other) =>
+          other !== item &&
+          sameSpec(item, other) &&
+          other.description.length >= item.description.length + 2 &&
+          other.description.toLowerCase().startsWith(d)
+      );
+      return !(hasStep && hasLonger);
+    });
+  }
+
+  function renderSavedItemsModal() {
+    const wrap = $('savedItemsModalList');
+    if (!wrap) return;
+    const list = state.savedInvoiceItems || [];
+    if (list.length === 0) {
+      wrap.innerHTML = '<div class="empty-state">No saved invoice items yet. Add an item with a rate on an invoice and it will appear here automatically.</div>';
+      return;
+    }
+    wrap.innerHTML = list
+      .map((it, idx) => {
+        const unit = it.unit || 'qty';
+        const sizeFields =
+          unit === 'mm_sqft'
+            ? `<div class="inv-dim-pair">
+                 <input type="number" class="sv-wmm" min="0" step="1" placeholder="W (mm)" value="${esc(it.widthMm || 0)}" />
+                 <input type="number" class="sv-hmm" min="0" step="1" placeholder="H (mm)" value="${esc(it.heightMm || 0)}" />
+               </div>`
+            : `<input type="number" class="sv-qty" min="0" step="0.01" placeholder="Qty / Size" value="${esc(it.qty || 1)}" />`;
+        return `
+        <div class="card" style="padding:12px;margin-bottom:10px;" data-sv-idx="${idx}">
+          <div class="form-grid" style="margin-bottom:8px;">
+            <div class="form-group">
+              <label>Description</label>
+              <input type="text" class="sv-desc" value="${esc(it.description)}" />
+            </div>
+            <div class="form-group">
+              <label>Unit</label>
+              <select class="sv-unit">
+                <option value="qty" ${unit === 'qty' ? 'selected' : ''}>Qty</option>
+                <option value="sqft" ${unit === 'sqft' ? 'selected' : ''}>Sq.ft</option>
+                <option value="mm_sqft" ${unit === 'mm_sqft' ? 'selected' : ''}>mm → Sq.ft</option>
+                <option value="mm" ${unit === 'mm' ? 'selected' : ''}>mm</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label>Size / Qty</label>
+              ${sizeFields}
+            </div>
+            <div class="form-group">
+              <label>Rate (₹)</label>
+              <input type="number" class="sv-rate" min="0" step="1" value="${esc(it.rate)}" />
+            </div>
+          </div>
+          <div class="btn-row" style="justify-content:flex-end;">
+            <button type="button" class="btn btn-primary btn-sm" data-save-sv="${idx}">Save Changes</button>
+            <button type="button" class="btn btn-danger btn-sm" data-del-sv="${idx}">Delete</button>
+          </div>
+        </div>`;
+      })
+      .join('');
+  }
+
+  function saveInvoiceDraft({ sync = false } = {}) {
+    if (!$('invBizName')) return;
+    state.invoiceDraft = {
+      bizName: $('invBizName').value,
+      bizPhone: $('invBizPhone').value,
+      invNumber: $('invNumber').value,
+      invDate: $('invDate').value,
+      template: $('invTemplate') ? $('invTemplate').value : 'slate',
+      siteId: $('invSiteSelect') ? $('invSiteSelect').value : '',
+      clientName: $('invClientName').value,
+      clientPhone: $('invClientPhone').value,
+      clientAddress: $('invClientAddress').value,
+      advancePaid: $('invAdvancePaid').value,
+      notes: $('invNotes').value,
+      items: invItems.map((it) => ({ ...it }))
+    };
+    saveData({ sync });
+  }
+
+  function restoreInvoiceDraft() {
+    const d = state.invoiceDraft;
+    if (!d || !$('invBizName')) return;
+    if (d.bizName !== undefined) $('invBizName').value = d.bizName;
+    if (d.bizPhone !== undefined) $('invBizPhone').value = d.bizPhone;
+    if (d.invNumber !== undefined) $('invNumber').value = d.invNumber;
+    if (d.invDate !== undefined) $('invDate').value = d.invDate;
+    if (d.template && $('invTemplate')) $('invTemplate').value = d.template;
+    if (d.clientName !== undefined) $('invClientName').value = d.clientName;
+    if (d.clientPhone !== undefined) $('invClientPhone').value = d.clientPhone;
+    if (d.clientAddress !== undefined) $('invClientAddress').value = d.clientAddress;
+    if (d.advancePaid !== undefined) $('invAdvancePaid').value = d.advancePaid;
+    if (d.notes !== undefined) $('invNotes').value = d.notes;
+    if (Array.isArray(d.items) && d.items.length > 0) {
+      invItems = d.items.map((it) => ({
+        description: it.description || '',
+        unit: it.unit || 'qty',
+        qty: num(it.qty),
+        widthMm: num(it.widthMm),
+        heightMm: num(it.heightMm),
+        rate: num(it.rate)
+      }));
+    }
   }
 
   function renderInvoicePreview() {
@@ -1030,6 +1376,7 @@
     renderSites();
     renderReports();
     renderInvoiceItems();
+    renderSavedItemsCatalog();
     renderSavedInvoices();
     renderCloudFields();
   }
@@ -1113,20 +1460,22 @@
     // Batch Site selection
     $('attBatchSite').addEventListener('change', () => {
       const siteId = $('attBatchSite').value;
+      state.lastBatchSite = siteId;
       state.carpenters.forEach((c) => {
-        if (!attDraft[c.id]) attDraft[c.id] = { status: 'P', siteId: '', overtime: 0 };
+        if (!attDraft[c.id]) attDraft[c.id] = { status: 'P', siteId: '', otMode: 'none' };
         attDraft[c.id].siteId = siteId;
       });
+      saveData({ sync: false });
       renderAttendanceEntry();
     });
 
-    // Attendance draft interactions
+    // Attendance draft interactions (Tick, Half Day, Site, Auto OT)
     $('attendanceEntryList').addEventListener('click', (e) => {
-      const chip = e.target.closest('[data-set-status]');
-      if (!chip) return;
-      const row = chip.closest('.att-row');
-      const carpId = row.dataset.carpId;
-      attDraft[carpId].status = chip.dataset.setStatus;
+      const halfBtn = e.target.closest('[data-toggle-half]');
+      if (!halfBtn) return;
+      const carpId = halfBtn.dataset.toggleHalf;
+      if (!attDraft[carpId]) attDraft[carpId] = { status: 'P', siteId: '', otMode: 'none' };
+      attDraft[carpId].status = attDraft[carpId].status === 'H' ? 'P' : 'H';
       renderAttendanceEntry();
     });
 
@@ -1134,15 +1483,23 @@
       const row = e.target.closest('.att-row');
       if (!row) return;
       const carpId = row.dataset.carpId;
+      if (!attDraft[carpId]) attDraft[carpId] = { status: 'P', siteId: '', otMode: 'none' };
+      if (e.target.classList.contains('att-tick-cb')) {
+        attDraft[carpId].status = e.target.checked ? 'P' : 'A';
+        if (!e.target.checked) attDraft[carpId].otMode = 'none';
+        renderAttendanceEntry();
+        return;
+      }
       if (e.target.classList.contains('att-row-site')) {
         attDraft[carpId].siteId = e.target.value;
       }
-      if (e.target.classList.contains('att-row-ot')) {
-        attDraft[carpId].overtime = num(e.target.value);
+      if (e.target.classList.contains('att-row-ot-mode')) {
+        attDraft[carpId].otMode = e.target.value;
         const c = findCarpenter(carpId);
         if (c) {
+          const otAmt = computeOtAmount(c.dailyRate, attDraft[carpId].status, attDraft[carpId].otMode);
           row.querySelector('.att-est').textContent = money(
-            computeEarned(c.dailyRate, attDraft[carpId].status, attDraft[carpId].overtime)
+            computeEarned(c.dailyRate, attDraft[carpId].status, otAmt)
           );
         }
       }
@@ -1156,15 +1513,17 @@
       }
       const date = $('attDate').value || todayISO();
       state.carpenters.forEach((c) => {
-        const d = attDraft[c.id] || { status: 'P', siteId: '', overtime: 0 };
-        const earned = computeEarned(c.dailyRate, d.status, d.overtime);
+        const d = attDraft[c.id] || { status: 'P', siteId: '', otMode: 'none' };
+        const otAmt = computeOtAmount(c.dailyRate, d.status, d.otMode);
+        const earned = computeEarned(c.dailyRate, d.status, otAmt);
         state.attendance.push({
           id: uid(),
           date,
           carpenterId: c.id,
           siteId: d.siteId || '',
           status: d.status,
-          overtime: num(d.overtime),
+          otMode: d.status === 'A' ? 'none' : d.otMode || 'none',
+          overtime: otAmt,
           earned
         });
       });
@@ -1363,15 +1722,29 @@
       }
     });
 
+    // Reports Filters & Print
+    ['repFilterSite', 'repFilterCarp', 'repStart', 'repEnd'].forEach((id) => {
+      if ($(id)) $(id).addEventListener('change', renderSiteCarpenterReport);
+    });
+    if ($('printAllReportsBtn')) {
+      $('printAllReportsBtn').addEventListener('click', () => window.print());
+    }
+
     // Weekly Summary & Print
     $('calcWeekBtn').addEventListener('click', renderWeeklySummary);
     $('printSummaryBtn').addEventListener('click', () => window.print());
 
     // Invoice Events
     ['invBizName', 'invBizPhone', 'invNumber', 'invDate', 'invClientName', 'invClientPhone', 'invClientAddress', 'invAdvancePaid', 'invNotes'].forEach((id) => {
-      $(id).addEventListener('input', renderInvoicePreview);
+      $(id).addEventListener('input', () => {
+        renderInvoicePreview();
+        saveInvoiceDraft({ sync: false });
+      });
     });
-    $('invTemplate').addEventListener('change', renderInvoicePreview);
+    $('invTemplate').addEventListener('change', () => {
+      renderInvoicePreview();
+      saveInvoiceDraft({ sync: true });
+    });
 
     $('invSiteSelect').addEventListener('change', () => {
       const site = findSite($('invSiteSelect').value);
@@ -1380,6 +1753,7 @@
       $('invClientPhone').value = site.phone || '';
       $('invClientAddress').value = site.address || '';
       renderInvoicePreview();
+      saveInvoiceDraft({ sync: true });
     });
 
     $('invLoadSiteBtn').addEventListener('click', () => {
@@ -1398,18 +1772,117 @@
       invItems = [
         {
           description: `Carpentry Labor - ${site ? site.name : 'Site'} (${entries.length} entries)`,
+          unit: 'qty',
           qty: 1,
+          widthMm: 0,
+          heightMm: 0,
           rate: laborCost
         }
       ];
       $('invAdvancePaid').value = String(advReceived);
       renderInvoiceItems();
+      saveInvoiceDraft({ sync: true });
       showToast('Loaded site labor & advances.');
     });
 
     $('invAddItemBtn').addEventListener('click', () => {
       invItems.push({ description: '', unit: 'sqft', qty: 1, widthMm: 0, heightMm: 0, rate: 0 });
       renderInvoiceItems();
+      saveInvoiceDraft({ sync: true });
+    });
+
+    $('invQuickPickItem').addEventListener('change', () => {
+      const idxStr = $('invQuickPickItem').value;
+      if (idxStr === '') return;
+      const saved = (state.savedInvoiceItems || [])[Number(idxStr)];
+      if (!saved) return;
+      const newItem = {
+        description: saved.description,
+        unit: saved.unit || 'qty',
+        qty: num(saved.qty || 1),
+        widthMm: num(saved.widthMm || 0),
+        heightMm: num(saved.heightMm || 0),
+        rate: num(saved.rate)
+      };
+      if (invItems.length === 1 && !invItems[0].description.trim() && num(invItems[0].rate) === 0) {
+        invItems[0] = newItem;
+      } else {
+        invItems.push(newItem);
+      }
+      $('invQuickPickItem').value = '';
+      renderInvoiceItems();
+      saveInvoiceDraft({ sync: true });
+      showToast('Added saved item: ' + saved.description);
+    });
+
+    $('invManageSavedBtn').addEventListener('click', () => {
+      renderSavedItemsModal();
+      $('savedItemsModal').classList.add('open');
+    });
+    $('closeSavedItemsBtn').addEventListener('click', () => {
+      $('savedItemsModal').classList.remove('open');
+    });
+    $('savedItemsModal').addEventListener('click', (e) => {
+      if (e.target === $('savedItemsModal')) $('savedItemsModal').classList.remove('open');
+    });
+    $('savedItemsModalList').addEventListener('change', (e) => {
+      if (!e.target.classList.contains('sv-unit')) return;
+      const card = e.target.closest('[data-sv-idx]');
+      if (!card) return;
+      const idx = Number(card.dataset.svIdx);
+      const item = state.savedInvoiceItems[idx];
+      if (!item) return;
+      item.unit = e.target.value;
+      renderSavedItemsModal();
+    });
+    $('savedItemsModalList').addEventListener('click', (e) => {
+      const saveBtn = e.target.closest('[data-save-sv]');
+      if (saveBtn) {
+        const idx = Number(saveBtn.dataset.saveSv);
+        const card = saveBtn.closest('[data-sv-idx]');
+        const item = state.savedInvoiceItems[idx];
+        if (!item || !card) return;
+        item.description = card.querySelector('.sv-desc').value.trim() || item.description;
+        item.unit = card.querySelector('.sv-unit').value;
+        if (item.unit === 'mm_sqft') {
+          item.widthMm = num(card.querySelector('.sv-wmm')?.value);
+          item.heightMm = num(card.querySelector('.sv-hmm')?.value);
+        } else {
+          item.qty = num(card.querySelector('.sv-qty')?.value);
+        }
+        item.rate = num(card.querySelector('.sv-rate').value);
+        saveData();
+        renderSavedItemsCatalog();
+        renderInvoiceItems();
+        renderSavedItemsModal();
+        showToast('Saved item updated.');
+        return;
+      }
+      const delBtn = e.target.closest('[data-del-sv]');
+      if (delBtn) {
+        const idx = Number(delBtn.dataset.delSv);
+        state.savedInvoiceItems.splice(idx, 1);
+        saveData();
+        renderSavedItemsCatalog();
+        renderInvoiceItems();
+        renderSavedItemsModal();
+        showToast('Saved item deleted.');
+      }
+    });
+
+    $('invClearDraftBtn').addEventListener('click', () => {
+      state.invoiceDraft = null;
+      $('invSiteSelect').value = '';
+      $('invClientName').value = '';
+      $('invClientPhone').value = '';
+      $('invClientAddress').value = '';
+      $('invAdvancePaid').value = '0';
+      $('invDate').value = todayISO();
+      $('invNumber').value = `INV-${todayISO().replace(/-/g, '')}-01`;
+      invItems = [{ description: 'Carpentry Work / Labor', unit: 'qty', qty: 1, widthMm: 0, heightMm: 0, rate: 0 }];
+      saveData({ sync: true });
+      renderInvoiceItems();
+      showToast('Started fresh invoice.');
     });
 
     $('invItemsWrap').addEventListener('change', (e) => {
@@ -1418,10 +1891,44 @@
       const idx = Number(row.dataset.invIdx);
       const item = invItems[idx];
       if (!item) return;
+      if (e.target.classList.contains('inv-it-saved')) {
+        const sIdx = e.target.value;
+        if (sIdx === '') return;
+        const saved = (state.savedInvoiceItems || [])[Number(sIdx)];
+        if (saved) {
+          item.description = saved.description;
+          item.unit = saved.unit || 'qty';
+          item.qty = num(saved.qty || 1);
+          item.widthMm = num(saved.widthMm || 0);
+          item.heightMm = num(saved.heightMm || 0);
+          item.rate = num(saved.rate);
+          renderInvoiceItems();
+          saveInvoiceDraft({ sync: true });
+        }
+        return;
+      }
       if (e.target.classList.contains('inv-it-unit')) {
         item.unit = e.target.value;
+        if (rememberInvoiceItem(item)) renderSavedItemsCatalog();
         renderInvoiceItems();
+        saveInvoiceDraft({ sync: true });
+        return;
       }
+      if (e.target.classList.contains('inv-it-desc')) {
+        const match = (state.savedInvoiceItems || []).find(
+          (s) => s.description.toLowerCase() === item.description.trim().toLowerCase()
+        );
+        if (match && num(item.rate) === 0) {
+          item.unit = match.unit || 'qty';
+          item.qty = num(match.qty || 1);
+          item.widthMm = num(match.widthMm || 0);
+          item.heightMm = num(match.heightMm || 0);
+          item.rate = num(match.rate);
+          renderInvoiceItems();
+        }
+      }
+      if (rememberInvoiceItem(item)) renderSavedItemsCatalog();
+      saveInvoiceDraft({ sync: true });
     });
 
     $('invItemsWrap').addEventListener('input', (e) => {
@@ -1430,7 +1937,22 @@
       const idx = Number(row.dataset.invIdx);
       const item = invItems[idx];
       if (!item) return;
-      if (e.target.classList.contains('inv-it-desc')) item.description = e.target.value;
+      if (e.target.classList.contains('inv-it-desc')) {
+        item.description = e.target.value;
+        const match = (state.savedInvoiceItems || []).find(
+          (s) => s.description.toLowerCase() === item.description.trim().toLowerCase()
+        );
+        if (match && num(item.rate) === 0) {
+          item.unit = match.unit || 'qty';
+          item.qty = num(match.qty || 1);
+          item.widthMm = num(match.widthMm || 0);
+          item.heightMm = num(match.heightMm || 0);
+          item.rate = num(match.rate);
+          renderInvoiceItems();
+          saveInvoiceDraft({ sync: false });
+          return;
+        }
+      }
       if (e.target.classList.contains('inv-it-qty')) item.qty = num(e.target.value);
       if (e.target.classList.contains('inv-it-wmm')) item.widthMm = num(e.target.value);
       if (e.target.classList.contains('inv-it-hmm')) item.heightMm = num(e.target.value);
@@ -1438,6 +1960,7 @@
       const m = computeInvItemMetrics(item);
       row.querySelector('.inv-item-amt').textContent = money(m.amount);
       renderInvoicePreview();
+      saveInvoiceDraft({ sync: false });
     });
 
     $('invItemsWrap').addEventListener('click', (e) => {
@@ -1450,6 +1973,7 @@
         invItems.splice(idx, 1);
       }
       renderInvoiceItems();
+      saveInvoiceDraft({ sync: true });
     });
 
     $('invPrintBtn').addEventListener('click', () => {
@@ -1644,6 +2168,8 @@
 
     loadMetaFromUrlAndStorage();
     loadLocalData();
+    pruneTypingPrefixJunk();
+    restoreInvoiceDraft();
     bindEvents();
     renderAll();
 

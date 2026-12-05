@@ -506,13 +506,65 @@ tr:last-child td {
 
 .att-row {
   display: grid;
-  grid-template-columns: 1.4fr 1.2fr 1.4fr 1fr auto;
+  grid-template-columns: 1.4fr 1.3fr 1.3fr 1.2fr;
   gap: 10px;
   align-items: center;
   padding: 12px;
   border: 1px solid var(--border);
   border-radius: 10px;
   background: #fafcff;
+}
+
+.att-tick-wrap {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.att-tick-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 7px 12px;
+  border-radius: 8px;
+  border: 1.5px solid #cbd5e1;
+  background: #fff;
+  font-weight: 700;
+  font-size: 0.88rem;
+  cursor: pointer;
+  user-select: none;
+}
+
+.att-tick-label.checked {
+  background: var(--success-bg);
+  border-color: var(--success);
+  color: var(--success);
+}
+
+.att-tick-label input[type="checkbox"] {
+  width: 18px;
+  height: 18px;
+  accent-color: var(--success);
+  cursor: pointer;
+}
+
+.att-half-btn {
+  min-height: 34px;
+  padding: 5px 10px;
+  border-radius: 7px;
+  border: 1px solid var(--border);
+  background: #fff;
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.att-half-btn.active {
+  background: #f59e0b;
+  border-color: #d97706;
+  color: #fff;
 }
 
 .att-name strong {
@@ -701,6 +753,42 @@ tr:last-child td {
   font-size: 0.88rem;
   width: 100%;
   background: #fff;
+}
+
+.inv-client-bar {
+  background: #f8fafc;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 12px;
+  margin-bottom: 10px;
+}
+
+.inv-more-details {
+  margin-top: 8px;
+  padding: 10px 12px;
+  border: 1px dashed #cbd5e1;
+  border-radius: 10px;
+  background: #fafbfd;
+}
+
+.inv-more-details summary {
+  cursor: pointer;
+  font-size: 0.86rem;
+  font-weight: 600;
+  color: var(--primary-dark);
+}
+
+.inv-desc-col {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.inv-it-saved {
+  font-size: 0.8rem !important;
+  min-height: 32px !important;
+  background: #f8fafc !important;
+  color: #334155;
 }
 
 .inv-dim-pair {
