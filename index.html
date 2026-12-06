@@ -39,13 +39,16 @@
         <span class="tab-ico" aria-hidden="true">📅</span> 1. Attendance
       </button>
       <button class="tab-btn" data-tab="reports" type="button">
-        <span class="tab-ico" aria-hidden="true">📊</span> 2. Reports &amp; Wages
+        <span class="tab-ico" aria-hidden="true">📊</span> 2. Reports
+      </button>
+      <button class="tab-btn" data-tab="payments" type="button">
+        <span class="tab-ico" aria-hidden="true">💸</span> 3. Payments
       </button>
       <button class="tab-btn" data-tab="manage" type="button">
-        <span class="tab-ico" aria-hidden="true">👷</span> 3. Carpenters &amp; Sites
+        <span class="tab-ico" aria-hidden="true">👷</span> 4. Carpenters &amp; Sites
       </button>
       <button class="tab-btn" data-tab="invoice" type="button">
-        <span class="tab-ico" aria-hidden="true">🧾</span> 4. Invoice
+        <span class="tab-ico" aria-hidden="true">🧾</span> 5. Invoice
       </button>
       <button class="tab-btn" data-tab="cloud" type="button">
         <span class="tab-ico" aria-hidden="true">☁️</span> Cloud Sync
@@ -93,11 +96,16 @@
         </div>
         <p class="helper-text">
           Tick <strong>✓ Present</strong> to mark attendance (or toggle <strong>Half Day</strong>).
-          Select <strong>OT</strong>: <strong>Half OT</strong> adds 50% daily wage, <strong>Full OT</strong> adds 100% daily wage automatically.
+          Select <strong>OT</strong> &amp; optional <strong>Additional ₹</strong> (bonus/extra). Saving locks the date automatically.
         </p>
+        <div id="attLockBanner" class="att-lock-banner" style="display:none;">
+          <span>🔒 <strong>This date is saved &amp; locked.</strong> Unlock to make changes.</span>
+          <button id="unlockAttendanceBtn" class="btn btn-secondary btn-sm" type="button">🔓 Unlock Date</button>
+        </div>
+        <div id="attLiveMeter" class="att-live-meter"></div>
         <div id="attendanceEntryList"></div>
         <div class="btn-row">
-          <button id="saveAttendanceBtn" class="btn btn-success" type="button">✓ Save Attendance</button>
+          <button id="saveAttendanceBtn" class="btn btn-success" type="button">🔒 Save &amp; Lock Attendance</button>
         </div>
       </div>
     </section>
@@ -106,130 +114,232 @@
     <section id="tab-reports" class="tab-panel">
       <div class="kpi-grid" id="reportsKpiGrid"></div>
 
+      <!-- Compact Excel & Print Toolbar -->
+      <div class="export-bar no-print">
+        <div class="export-bar-left">
+          <span class="export-bar-title">📥 Export Reports</span>
+          <select id="excelReportSelect" class="export-select">
+            <option value="complete">📦 Complete Report (All Sheets)</option>
+            <option value="site_carpenter">📊 Site &amp; Carpenter Attendance</option>
+            <option value="site_summary">🏠 Site-Wise Summary</option>
+            <option value="carpenter_summary">👷 Carpenter Financial Summary</option>
+            <option value="weekly_summary">📅 Weekly Wage Summary</option>
+            <option value="attendance_history">🗓 Saved Attendance History</option>
+            <option value="payment_history">💸 Payment &amp; Advance History</option>
+            <option value="invoices">🧾 Saved Invoices History</option>
+          </select>
+        </div>
+        <div class="export-bar-actions">
+          <button id="downloadSelectedExcelBtn" class="btn btn-primary btn-sm" type="button">📊 Download Excel</button>
+          <button id="downloadCompleteExcelBtn" class="btn btn-success btn-sm" type="button">📦 Complete Report (.xls)</button>
+          <button id="printAllReportsBtn" class="btn btn-secondary btn-sm" type="button">🖨 Print</button>
+        </div>
+      </div>
+
+      <!-- Clean Sub-Tabs for Reports -->
+      <div class="sub-tab-bar no-print" id="repSubTabs">
+        <button class="sub-tab-btn active" data-rep-tab="rep-overview" type="button">📈 Visual Overview</button>
+        <button class="sub-tab-btn" data-rep-tab="rep-attendance" type="button">📊 Attendance Reports</button>
+        <button class="sub-tab-btn" data-rep-tab="rep-history" type="button">🗓 Attendance History (Date First)</button>
+      </div>
+
+      <!-- SUB-TAB 1: VISUAL OVERVIEW & CHARTS -->
+      <div id="rep-overview" class="rep-sub-panel active">
+        <div class="charts-grid" id="reportsChartsGrid"></div>
+
+        <div class="card">
+          <div class="card-header">
+            <h2>👷 Carpenter-Wise Attendance &amp; Financial Summary</h2>
+            <button id="expCarpSumExcelBtn" class="btn btn-success btn-sm no-print" type="button">📊 Excel</button>
+          </div>
+          <div id="carpenterSummaryWrap"></div>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <h2>🏠 Site-Wise Attendance &amp; Account Summary</h2>
+            <button id="expSiteSumExcelBtn" class="btn btn-success btn-sm no-print" type="button">📊 Excel</button>
+          </div>
+          <div id="clientSummaryWrap"></div>
+        </div>
+      </div>
+
+      <!-- SUB-TAB 2: ATTENDANCE & WEEKLY REPORTS -->
+      <div id="rep-attendance" class="rep-sub-panel">
+        <div class="card">
+          <div class="card-header">
+            <h2>📊 Site-Wise &amp; Carpenter-Wise Attendance Report</h2>
+            <button id="expSiteCarpExcelBtn" class="btn btn-success btn-sm no-print" type="button">📊 Excel</button>
+          </div>
+          <div class="form-grid no-print">
+            <div class="form-group">
+              <label for="repFilterSite">Filter by Site</label>
+              <select id="repFilterSite">
+                <option value="">All Sites</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label for="repFilterCarp">Filter by Carpenter</label>
+              <select id="repFilterCarp">
+                <option value="">All Carpenters</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label for="repStart">From Date</label>
+              <input id="repStart" type="date" />
+            </div>
+            <div class="form-group">
+              <label for="repEnd">To Date</label>
+              <input id="repEnd" type="date" />
+            </div>
+          </div>
+          <div id="siteCarpenterReportWrap"></div>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <h2>📅 Weekly Attendance &amp; Wage Summary</h2>
+            <div class="btn-row no-print" style="margin-top:0;">
+              <button id="expWeeklyExcelBtn" class="btn btn-success btn-sm" type="button">📊 Excel</button>
+              <button id="printSummaryBtn" class="btn btn-secondary btn-sm" type="button">🖨 Print / PDF</button>
+            </div>
+          </div>
+          <div class="form-grid no-print">
+            <div class="form-group">
+              <label for="weekStart">Week Start Date</label>
+              <input id="weekStart" type="date" />
+            </div>
+            <div class="form-group">
+              <label for="weekEnd">Week End Date</label>
+              <input id="weekEnd" type="date" />
+            </div>
+          </div>
+          <div class="btn-row no-print" style="margin-bottom:14px;">
+            <button id="calcWeekBtn" class="btn btn-primary" type="button">Calculate Week</button>
+          </div>
+          <div id="weeklySummaryWrap"></div>
+        </div>
+      </div>
+
+      <!-- SUB-TAB 3: SAVED ATTENDANCE HISTORY (DATE FIRST) -->
+      <div id="rep-history" class="rep-sub-panel">
+        <div class="card">
+          <div class="card-header">
+            <h2>🗓 Saved Attendance History (Click Date or Name for Full Details)</h2>
+            <div class="btn-row no-print" style="margin-top:0;align-items:center;">
+              <input id="attFilterSearch" type="search" placeholder="Filter by date, name or site..." style="min-height:36px;padding:6px 10px;border:1px solid #cbd5e1;border-radius:8px;" />
+              <button id="expAttHistExcelBtn" class="btn btn-success btn-sm" type="button">📊 Excel</button>
+            </div>
+          </div>
+          <div id="attendanceHistoryWrap"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 3: DEDICATED PAYMENTS TAB -->
+    <section id="tab-payments" class="tab-panel">
+      <div class="two-col-forms no-print">
+        <div class="card">
+          <h2>💵 Carpenter Wage Payment</h2>
+          <form id="wagePaymentForm">
+            <div class="form-grid">
+              <div class="form-group">
+                <label for="payCarpenter">Carpenter *</label>
+                <select id="payCarpenter" required>
+                  <option value="">-- Select Carpenter --</option>
+                </select>
+              </div>
+              <div class="form-group">
+                <label for="payDate">Payment Date</label>
+                <input id="payDate" type="date" />
+              </div>
+              <div class="form-group">
+                <label for="payAmount">Payment Amount (₹) *</label>
+                <input id="payAmount" type="number" min="1" step="1" placeholder="e.g. 3000" required />
+              </div>
+              <div class="form-group">
+                <label for="payReceivedBy">Paid / Received By</label>
+                <input id="payReceivedBy" type="text" placeholder="e.g. Vinod / Cash / GPay" />
+              </div>
+              <div class="form-group">
+                <label for="payNote">Payment Notes</label>
+                <input id="payNote" type="text" placeholder="e.g. Saturday settlement" />
+              </div>
+            </div>
+            <button class="btn btn-success" type="submit">✓ Record Wage Payment</button>
+          </form>
+        </div>
+
+        <div class="card">
+          <h2>💳 Carpenter Advance Given</h2>
+          <form id="carpenterAdvanceForm">
+            <div class="form-grid">
+              <div class="form-group">
+                <label for="advCarpenter">Carpenter *</label>
+                <select id="advCarpenter" required>
+                  <option value="">-- Select Carpenter --</option>
+                </select>
+              </div>
+              <div class="form-group">
+                <label for="advDate">Advance Date</label>
+                <input id="advDate" type="date" />
+              </div>
+              <div class="form-group">
+                <label for="advAmount">Advance Amount (₹) *</label>
+                <input id="advAmount" type="number" min="1" step="1" placeholder="e.g. 1000" required />
+              </div>
+              <div class="form-group">
+                <label for="advReceivedBy">Given / Received By</label>
+                <input id="advReceivedBy" type="text" placeholder="e.g. Vinod / Cash / GPay" />
+              </div>
+              <div class="form-group">
+                <label for="advNote">Advance Note</label>
+                <input id="advNote" type="text" placeholder="e.g. Emergency advance" />
+              </div>
+            </div>
+            <button class="btn btn-primary" type="submit">+ Record Advance</button>
+          </form>
+        </div>
+      </div>
+
       <div class="card">
+        <h2>🏠 Client Advance Received</h2>
+        <p class="helper-text">Record advance payments received from clients and who received the payment.</p>
+        <form id="clientAdvanceForm">
+          <div class="form-grid">
+            <div class="form-group">
+              <label for="clientAdvSite">Client / Site *</label>
+              <select id="clientAdvSite" required>
+                <option value="">-- Select Client / Site --</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label for="clientAdvDate">Received Date</label>
+              <input id="clientAdvDate" type="date" />
+            </div>
+            <div class="form-group">
+              <label for="clientAdvAmount">Advance Amount (₹) *</label>
+              <input id="clientAdvAmount" type="number" min="1" step="1" placeholder="e.g. 5000" required />
+            </div>
+            <div class="form-group">
+              <label for="clientAdvReceivedBy">Payment Received By *</label>
+              <input id="clientAdvReceivedBy" type="text" placeholder="e.g. Vinod / Roshan / GPay" />
+            </div>
+            <div class="form-group">
+              <label for="clientAdvNote">Notes / Mode</label>
+              <input id="clientAdvNote" type="text" placeholder="e.g. Cash / Bank Transfer" />
+            </div>
+          </div>
+          <button class="btn btn-success" type="submit">+ Record Client Advance</button>
+        </form>
+      </div>
+
+      <div class="card no-print">
         <div class="card-header">
-          <h2>📊 Site-Wise &amp; Carpenter-Wise Attendance Report</h2>
-          <button id="printAllReportsBtn" class="btn btn-secondary btn-sm no-print" type="button">🖨 Print Reports</button>
+          <h2>💸 All Payments &amp; Advances History</h2>
+          <button id="expPayExcelBtn" class="btn btn-success btn-sm" type="button">📊 Excel</button>
         </div>
-        <div class="form-grid no-print">
-          <div class="form-group">
-            <label for="repFilterSite">Filter by Site</label>
-            <select id="repFilterSite">
-              <option value="">All Sites</option>
-            </select>
-          </div>
-          <div class="form-group">
-            <label for="repFilterCarp">Filter by Carpenter</label>
-            <select id="repFilterCarp">
-              <option value="">All Carpenters</option>
-            </select>
-          </div>
-          <div class="form-group">
-            <label for="repStart">From Date</label>
-            <input id="repStart" type="date" />
-          </div>
-          <div class="form-group">
-            <label for="repEnd">To Date</label>
-            <input id="repEnd" type="date" />
-          </div>
-        </div>
-        <div id="siteCarpenterReportWrap"></div>
-      </div>
-
-      <div class="card">
-        <h2>🏠 Site-Wise Attendance &amp; Account Summary</h2>
-        <div id="clientSummaryWrap"></div>
-      </div>
-
-      <div class="card">
-        <h2>👷 Carpenter-Wise Attendance &amp; Financial Summary</h2>
-        <div id="carpenterSummaryWrap"></div>
-      </div>
-
-      <div class="card">
-        <h2>📅 Weekly Attendance &amp; Wage Summary</h2>
-        <div class="form-grid no-print">
-          <div class="form-group">
-            <label for="weekStart">Week Start Date</label>
-            <input id="weekStart" type="date" />
-          </div>
-          <div class="form-group">
-            <label for="weekEnd">Week End Date</label>
-            <input id="weekEnd" type="date" />
-          </div>
-        </div>
-        <div class="btn-row no-print" style="margin-bottom:14px;">
-          <button id="calcWeekBtn" class="btn btn-primary" type="button">Calculate Week</button>
-          <button id="printSummaryBtn" class="btn btn-secondary" type="button">🖨 Print / Save PDF</button>
-        </div>
-        <div id="weeklySummaryWrap"></div>
-      </div>
-
-      <div class="card no-print">
-        <h2>Carpenter Wage Payments</h2>
-        <form id="wagePaymentForm">
-          <div class="form-grid">
-            <div class="form-group">
-              <label for="payCarpenter">Carpenter *</label>
-              <select id="payCarpenter" required>
-                <option value="">-- Select Carpenter --</option>
-              </select>
-            </div>
-            <div class="form-group">
-              <label for="payDate">Payment Date</label>
-              <input id="payDate" type="date" />
-            </div>
-            <div class="form-group">
-              <label for="payAmount">Payment Amount (₹) *</label>
-              <input id="payAmount" type="number" min="1" step="1" placeholder="e.g. 3000" required />
-            </div>
-            <div class="form-group">
-              <label for="payNote">Payment Notes</label>
-              <input id="payNote" type="text" placeholder="e.g. Saturday settlement" />
-            </div>
-          </div>
-          <button class="btn btn-success" type="submit">Record Wage Payment</button>
-        </form>
-      </div>
-
-      <div class="card no-print">
-        <h2>Carpenter Advance Given</h2>
-        <form id="carpenterAdvanceForm">
-          <div class="form-grid">
-            <div class="form-group">
-              <label for="advCarpenter">Carpenter *</label>
-              <select id="advCarpenter" required>
-                <option value="">-- Select Carpenter --</option>
-              </select>
-            </div>
-            <div class="form-group">
-              <label for="advDate">Advance Date</label>
-              <input id="advDate" type="date" />
-            </div>
-            <div class="form-group">
-              <label for="advAmount">Advance Amount (₹) *</label>
-              <input id="advAmount" type="number" min="1" step="1" placeholder="e.g. 1000" required />
-            </div>
-            <div class="form-group">
-              <label for="advNote">Advance Note</label>
-              <input id="advNote" type="text" placeholder="e.g. Emergency advance" />
-            </div>
-          </div>
-          <button class="btn btn-primary" type="submit">Record Advance</button>
-        </form>
-      </div>
-
-      <div class="card no-print">
-        <h2>Payment &amp; Advance History</h2>
         <div id="paymentHistoryWrap"></div>
-      </div>
-
-      <div class="card">
-        <div class="card-header">
-          <h2>Saved Attendance History</h2>
-          <input id="attFilterSearch" type="search" placeholder="Filter by name or site..." style="min-height:36px;padding:6px 10px;border:1px solid #cbd5e1;border-radius:8px;" />
-        </div>
-        <div id="attendanceHistoryWrap"></div>
       </div>
     </section>
 
@@ -293,34 +403,6 @@
       </div>
 
       <div class="card">
-        <h2>Record Client Advance Payment</h2>
-        <p class="helper-text">Record advance payments received from clients for material or labor expenses.</p>
-        <form id="clientAdvanceForm">
-          <div class="form-grid">
-            <div class="form-group">
-              <label for="clientAdvSite">Client / Site *</label>
-              <select id="clientAdvSite" required>
-                <option value="">-- Select Client / Site --</option>
-              </select>
-            </div>
-            <div class="form-group">
-              <label for="clientAdvDate">Received Date</label>
-              <input id="clientAdvDate" type="date" />
-            </div>
-            <div class="form-group">
-              <label for="clientAdvAmount">Advance Amount (₹) *</label>
-              <input id="clientAdvAmount" type="number" min="1" step="1" placeholder="e.g. 5000" required />
-            </div>
-            <div class="form-group">
-              <label for="clientAdvNote">Notes / Payment Mode</label>
-              <input id="clientAdvNote" type="text" placeholder="e.g. GPay / Cash" />
-            </div>
-          </div>
-          <button class="btn btn-success" type="submit">Add Client Advance</button>
-        </form>
-      </div>
-
-      <div class="card">
         <div class="card-header">
           <h2>🏠 Client &amp; Site Records</h2>
         </div>
@@ -363,18 +445,21 @@
           <div class="btn-row">
             <button id="invLoadSiteBtn" class="btn btn-secondary btn-sm" type="button">⚡ Auto-Fill Site Labor &amp; Advances</button>
           </div>
+          <div id="invSelectedSiteStats" class="inv-site-stats"></div>
         </div>
 
         <h3 style="margin:14px 0 8px;font-size:0.96rem;color:var(--primary-dark);">2. Work / Invoice Items</h3>
         <div id="invItemsWrap"></div>
         <datalist id="savedItemsDatalist"></datalist>
-        <div class="btn-row" style="margin:10px 0 14px;">
+        <div class="btn-row" style="margin:10px 0 12px;">
           <button id="invAddItemBtn" class="btn btn-secondary btn-sm" type="button">+ Add Item</button>
           <select id="invQuickPickItem" style="min-height:34px;padding:4px 10px;border:1px solid #cbd5e1;border-radius:8px;font-size:0.85rem;background:#fff;">
             <option value="">⚡ Add Saved Item...</option>
           </select>
           <button id="invManageSavedBtn" class="btn btn-secondary btn-sm" type="button">✏️ Edit Saved Items</button>
         </div>
+
+        <div id="invLiveTotalsBar" class="inv-live-totals"></div>
 
         <div class="form-grid">
           <div class="form-group">
@@ -434,7 +519,17 @@
       </div>
 
       <div class="card no-print">
-        <h2>Saved Invoices</h2>
+        <div class="card-header">
+          <h2>🏠 Site-Wise Total Bill, Advance Received &amp; Balance</h2>
+        </div>
+        <div id="invSiteSummaryWrap"></div>
+      </div>
+
+      <div class="card no-print">
+        <div class="card-header">
+          <h2>Saved Invoices</h2>
+          <button id="expInvoicesExcelBtn" class="btn btn-success btn-sm" type="button">📊 Excel</button>
+        </div>
         <div id="savedInvoicesWrap"></div>
       </div>
     </section>
@@ -602,6 +697,74 @@
         <div class="btn-row" style="justify-content:flex-end;">
           <button id="cancelEditSiteBtn" class="btn btn-secondary" type="button">Cancel</button>
           <button class="btn btn-primary" type="submit">Update Client / Site</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Date Full Details Modal -->
+  <div id="dateDetailsModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="dateDetailsTitle">
+    <div class="modal-card" style="max-width:680px;max-height:86vh;overflow-y:auto;">
+      <div class="card-header" style="margin-bottom:12px;">
+        <h3 id="dateDetailsTitle" style="margin:0;">📅 Date Attendance Details</h3>
+        <button id="closeDateDetailsBtn" class="btn btn-secondary btn-sm" type="button">Close</button>
+      </div>
+      <div id="dateDetailsBody"></div>
+    </div>
+  </div>
+
+  <!-- Carpenter / Site Full Details Modal -->
+  <div id="personDetailsModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="personDetailsTitle">
+    <div class="modal-card" style="max-width:720px;max-height:86vh;overflow-y:auto;">
+      <div class="card-header" style="margin-bottom:12px;">
+        <h3 id="personDetailsTitle" style="margin:0;">👷 Full Details</h3>
+        <button id="closePersonDetailsBtn" class="btn btn-secondary btn-sm" type="button">Close</button>
+      </div>
+      <div id="personDetailsBody"></div>
+    </div>
+  </div>
+
+  <!-- Edit Attendance Modal -->
+  <div id="editAttendanceModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="editAttTitle">
+    <div class="modal-card">
+      <h3 id="editAttTitle">✏️ Edit Attendance Entry</h3>
+      <form id="editAttendanceForm">
+        <input id="eaId" type="hidden" />
+        <div class="form-group" style="margin-bottom:10px;">
+          <label>Carpenter</label>
+          <input id="eaCarpName" type="text" disabled />
+        </div>
+        <div class="form-group" style="margin-bottom:10px;">
+          <label for="eaDate">Date</label>
+          <input id="eaDate" type="date" required />
+        </div>
+        <div class="form-group" style="margin-bottom:10px;">
+          <label for="eaSite">Client / Site</label>
+          <select id="eaSite"></select>
+        </div>
+        <div class="form-group" style="margin-bottom:10px;">
+          <label for="eaStatus">Status</label>
+          <select id="eaStatus">
+            <option value="P">Present (Full Day)</option>
+            <option value="H">Half Day</option>
+            <option value="A">Absent</option>
+          </select>
+        </div>
+        <div class="form-group" style="margin-bottom:10px;">
+          <label for="eaOtMode">Overtime (OT)</label>
+          <select id="eaOtMode">
+            <option value="none">No OT</option>
+            <option value="half">Half OT (+50% daily wage)</option>
+            <option value="full">Full OT (+100% daily wage)</option>
+          </select>
+        </div>
+        <div class="form-group" style="margin-bottom:14px;">
+          <label for="eaExtra">Additional Amount (₹) (Bonus / Extra)</label>
+          <input id="eaExtra" type="number" step="1" value="0" />
+        </div>
+        <div class="btn-row" style="justify-content:flex-end;">
+          <button id="cancelEditAttBtn" class="btn btn-secondary" type="button">Cancel</button>
+          <button class="btn btn-primary" type="submit">Update Attendance</button>
         </div>
       </form>
     </div>
