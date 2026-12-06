@@ -2616,6 +2616,23 @@
       showToast('PDF downloaded!');
     });
 
+    if ($('invWhatsappBtn')) {
+      $('invWhatsappBtn').addEventListener('click', () => {
+        const inv = getInvoiceFormValues();
+        const text = buildInvoiceWhatsAppText(inv);
+        openWhatsApp(text, inv.clientPhone);
+      });
+    }
+
+    if ($('invSharePdfBtn')) {
+      $('invSharePdfBtn').addEventListener('click', async () => {
+        const inv = getInvoiceFormValues();
+        const blob = buildInvoicePdfBytes(inv);
+        const safeName = (inv.invNumber || 'Invoice').replace(/[^a-zA-Z0-9_-]/g, '_');
+        await sharePdfToWhatsAppOrDownload(blob, `${safeName}.pdf`, buildInvoiceWhatsAppText(inv), inv.clientPhone);
+      });
+    }
+
     $('invSaveBtn').addEventListener('click', () => {
       const inv = getInvoiceFormValues();
       state.invoices.push({
@@ -2784,6 +2801,12 @@
     }
     if ($('downloadCompleteExcelBtn')) {
       $('downloadCompleteExcelBtn').addEventListener('click', () => exportReportToExcel('complete'));
+    }
+    if ($('repWhatsappBtn')) {
+      $('repWhatsappBtn').addEventListener('click', () => {
+        const key = $('excelReportSelect') ? $('excelReportSelect').value : 'complete';
+        openWhatsApp(buildReportWhatsAppText(key));
+      });
     }
     if ($('expSiteCarpExcelBtn')) {
       $('expSiteCarpExcelBtn').addEventListener('click', () => exportReportToExcel('site_carpenter'));
@@ -3052,6 +3075,30 @@
           [buildMaterialsSheet(list, `Supplier Material Indent - ${indentCode} (${fmtDate(iDate)})`)]
         );
         showToast(`Indent Excel downloaded: ${indentCode}`);
+      });
+    }
+
+    if ($('matIndentWhatsappBtn')) {
+      $('matIndentWhatsappBtn').addEventListener('click', () => {
+        const list = getIndentMaterials();
+        if (!list.length) {
+          showToast('No items for selected date.');
+          return;
+        }
+        const iDate = $('matIndentDate') ? $('matIndentDate').value : todayISO();
+        const iSite = $('matIndentSite') ? $('matIndentSite').value : '';
+        const indentCode = getIndentNo(iDate, iSite);
+        const lines = [
+          `*MATERIAL INDENT: ${indentCode}*`,
+          `From: Vinod Monteiro (8123612333)`,
+          `Date: ${fmtDate(iDate)}`,
+          '',
+          ...list.map(
+            (m, i) =>
+              `${i + 1}. ${m.name}${m.spec ? ` (${m.spec})` : ''} - ${num(m.qty)} ${m.unit || 'Nos'} [${findSite(m.siteId)?.name || 'Site'}]`
+          )
+        ];
+        openWhatsApp(lines.join('\n'));
       });
     }
 
@@ -4331,6 +4378,119 @@
     $('emStatus').value = m.status || 'Requested';
     $('emNote').value = m.note || '';
     modal.classList.add('open');
+  }
+
+  // --- WhatsApp Direct Share Helpers ---
+  function normalizeWaPhone(rawPhone) {
+    const digits = String(rawPhone || '').replace(/\D/g, '');
+    if (!digits) return '';
+    if (digits.length === 10) return '91' + digits;
+    if (digits.startsWith('0') && digits.length === 11) return '91' + digits.slice(1);
+    return digits;
+  }
+
+  function openWhatsApp(text, phone) {
+    const p = normalizeWaPhone(phone);
+    const base = p ? `https://wa.me/${p}` : 'https://wa.me/';
+    const url = `${base}?text=${encodeURIComponent(text)}`;
+    window.open(url, '_blank', 'noopener');
+    showToast('Opening WhatsApp...');
+  }
+
+  function buildInvoiceWhatsAppText(inv) {
+    const lines = [
+      `*INVOICE: ${inv.invNumber || 'INV'}*`,
+      `From: ${inv.bizName} (${inv.bizPhone})`,
+      `Date: ${fmtDate(inv.invDate)}`,
+      `Bill To: ${inv.clientName || 'Customer'}`,
+      '',
+      '*Work / Items:*',
+      ...inv.items.map(
+        (it, i) => `${i + 1}. ${it.description} (${it.qtyLabel || it.qty} @ ${money(it.rate)}) = *${money(it.amount)}*`
+      ),
+      '',
+      `Total Bill: *${money(inv.subtotal)}*`,
+      `Less Advance: ${money(inv.advancePaid)}`,
+      `*Balance Due: ${money(inv.balanceDue)}*`
+    ];
+    if (inv.notes) lines.push('', `Note: ${inv.notes}`);
+    return lines.join('\n');
+  }
+
+  function buildReportWhatsAppText(reportKey) {
+    const dateStr = fmtDate(todayISO());
+    if (reportKey === 'site_summary') {
+      const sites = getSiteSummaries();
+      return [
+        `*SITE-WISE ACCOUNT SUMMARY (${dateStr})*`,
+        `From: Vinod Monteiro`,
+        '',
+        ...sites.map(
+          (s, i) =>
+            `${i + 1}. *${s.site.name}*\n   Labor: ${money(s.laborCost)} | Adv: ${money(s.advancesReceived)} | Bal: ${money(s.balance)}`
+        )
+      ].join('\n');
+    }
+    if (reportKey === 'carpenter_summary') {
+      const carps = getCarpenterSummaries();
+      return [
+        `*CARPENTER WAGES SUMMARY (${dateStr})*`,
+        '',
+        ...carps.map(
+          (c, i) =>
+            `${i + 1}. *${c.carpenter.name}*: ${c.workDays}d | Earned ${money(c.totalEarned)} | Paid ${money(c.totalPaid + c.totalAdvance)} | Bal *${money(c.netBalance)}*`
+        )
+      ].join('\n');
+    }
+    if (reportKey === 'materials') {
+      const list = getFilteredMaterials().slice(0, 25);
+      return [
+        `*MATERIAL STOCK & REQUESTS (${dateStr})*`,
+        '',
+        ...list.map(
+          (m, i) =>
+            `${i + 1}. ${m.name}${m.spec ? ` (${m.spec})` : ''} - ${num(m.qty)} ${m.unit || 'Nos'} [${m.status}] (${findSite(m.siteId)?.name || 'Site'})`
+        )
+      ].join('\n');
+    }
+    const carps = getCarpenterSummaries();
+    const sites = getSiteSummaries();
+    const totEarned = carps.reduce((s, r) => s + r.totalEarned, 0);
+    const totPaid = carps.reduce((s, r) => s + r.totalPaid + r.totalAdvance, 0);
+    const totBal = carps.reduce((s, r) => s + r.netBalance, 0);
+    const totAdv = sites.reduce((s, r) => s + r.advancesReceived, 0);
+    return [
+      `*CARPENTER LEDGER REPORT (${dateStr})*`,
+      `Vinod Monteiro • 8123612333`,
+      '',
+      `Workers: ${carps.length} | Sites: ${sites.length}`,
+      `Total Wages Earned: ${money(totEarned)}`,
+      `Total Paid + Adv: ${money(totPaid)}`,
+      `Net Balance Due: *${money(totBal)}*`,
+      `Client Advances Recd: ${money(totAdv)}`
+    ].join('\n');
+  }
+
+  async function sharePdfToWhatsAppOrDownload(blob, filename, fallbackText, phone) {
+    try {
+      const file = new File([blob], filename, { type: 'application/pdf' });
+      if (navigator.canShare && navigator.canShare({ files: [file] })) {
+        await navigator.share({
+          files: [file],
+          title: filename,
+          text: fallbackText
+        });
+        return;
+      }
+    } catch (err) {
+      if (err && err.name === 'AbortError') return;
+    }
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = filename;
+    a.click();
+    URL.revokeObjectURL(a.href);
+    openWhatsApp(fallbackText, phone);
   }
 
   // --- Full Details & Edit Modals ---
