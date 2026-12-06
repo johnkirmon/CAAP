@@ -187,7 +187,11 @@
           carpenterAdvances: Array.isArray(remote.carpenterAdvances) ? remote.carpenterAdvances : [],
           clientAdvances: Array.isArray(remote.clientAdvances) ? remote.clientAdvances : [],
           invoices: Array.isArray(remote.invoices) ? remote.invoices : [],
+          lockedDates: remote.lockedDates && typeof remote.lockedDates === 'object' ? remote.lockedDates : {},
           savedInvoiceItems: Array.isArray(remote.savedInvoiceItems) ? remote.savedInvoiceItems : [],
+          materialRequests: Array.isArray(remote.materialRequests) ? remote.materialRequests : [],
+          savedMaterials: Array.isArray(remote.savedMaterials) ? remote.savedMaterials : [],
+          savedMaterialsSeeded: remote.savedMaterialsSeeded || false,
           invoiceDraft: remote.invoiceDraft && typeof remote.invoiceDraft === 'object' ? remote.invoiceDraft : null,
           lastBatchSite: typeof remote.lastBatchSite === 'string' ? remote.lastBatchSite : ''
         };
@@ -314,6 +318,13 @@
         .concat(state.sites.map((s) => `<option value="${esc(s.id)}">${esc(s.name)}</option>`))
         .join('');
       $('matFilterSite').value = prevMatFilter;
+    }
+    if ($('matIndentSite')) {
+      const prevIndentSite = $('matIndentSite').value;
+      $('matIndentSite').innerHTML = ['<option value="">All Sites</option>']
+        .concat(state.sites.map((s) => `<option value="${esc(s.id)}">${esc(s.name)}</option>`))
+        .join('');
+      $('matIndentSite').value = prevIndentSite;
     }
 
     const carpOptions = ['<option value="">-- Select Carpenter --</option>']
@@ -2439,6 +2450,7 @@
       $('invClientAddress').value = '';
       $('invAdvancePaid').value = '0';
       if ($('matDate')) $('matDate').value = todayISO();
+    if ($('matIndentDate')) $('matIndentDate').value = todayISO();
     $('invDate').value = todayISO();
       $('invNumber').value = `INV-${todayISO().replace(/-/g, '')}-01`;
       invItems = [{ description: 'Carpentry Work / Labor', unit: 'qty', qty: 1, widthMm: 0, heightMm: 0, rate: 0 }];
@@ -2788,8 +2800,10 @@
         const note = $('matNote').value.trim();
 
         if (!Array.isArray(state.materialRequests)) state.materialRequests = [];
+        const indentNo = getIndentNo(date, siteId);
         state.materialRequests.push({
           id: uid(),
+          indentNo,
           siteId,
           date,
           name,
@@ -2801,21 +2815,97 @@
           createdAt: new Date().toISOString()
         });
         rememberMaterial({ name, spec, unit });
+        if ($('matIndentDate')) $('matIndentDate').value = date;
 
         $('matQty').value = '';
         $('matNote').value = '';
         if ($('matSavedSelect')) $('matSavedSelect').value = '';
         saveData();
         renderAll();
-        showToast('Material request added.');
+        showToast(`Material request added (${indentNo}).`);
       });
     }
 
-    ['matFilterSite', 'matFilterStatus'].forEach((id) => {
+    ['matFilterDate', 'matFilterSite', 'matFilterStatus'].forEach((id) => {
       if ($(id)) $(id).addEventListener('change', renderMaterials);
     });
     if ($('matFilterSearch')) {
       $('matFilterSearch').addEventListener('input', renderMaterials);
+    }
+
+    ['matIndentDate', 'matIndentSite'].forEach((id) => {
+      if ($(id)) $(id).addEventListener('change', renderMaterialIndent);
+    });
+
+    if ($('matIndentPdfBtn')) {
+      $('matIndentPdfBtn').addEventListener('click', () => {
+        const list = getIndentMaterials();
+        const iDate = $('matIndentDate') ? $('matIndentDate').value : todayISO();
+        const iSite = $('matIndentSite') ? $('matIndentSite').value : '';
+        const siteLabel = iSite ? findSite(iSite)?.name || 'Site' : 'All Sites';
+        const indentCode = getIndentNo(iDate, iSite);
+        const blob = buildMaterialPdfBytes(list, `${indentCode} | ${iDate} | ${siteLabel}`);
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(blob);
+        a.download = `supplier-indent-${iDate || todayISO()}.pdf`;
+        a.click();
+        URL.revokeObjectURL(a.href);
+        showToast('Supplier Indent PDF downloaded!');
+      });
+    }
+
+    if ($('matIndentExcelBtn')) {
+      $('matIndentExcelBtn').addEventListener('click', () => {
+        const list = getIndentMaterials();
+        const iDate = $('matIndentDate') ? $('matIndentDate').value : todayISO();
+        const iSite = $('matIndentSite') ? $('matIndentSite').value : '';
+        const indentCode = getIndentNo(iDate, iSite);
+        downloadExcelWorkbook(
+          `supplier-indent-${iDate || todayISO()}.xls`,
+          [buildMaterialsSheet(list, `Supplier Material Indent - ${indentCode} (${iDate})`)]
+        );
+        showToast(`Indent Excel downloaded: ${indentCode}`);
+      });
+    }
+
+    if ($('matIndentCopyBtn')) {
+      $('matIndentCopyBtn').addEventListener('click', async () => {
+        const list = getIndentMaterials();
+        if (!list.length) {
+          showToast('No items for selected date.');
+          return;
+        }
+        const iDate = $('matIndentDate') ? $('matIndentDate').value : todayISO();
+        const iSite = $('matIndentSite') ? $('matIndentSite').value : '';
+        const indentCode = getIndentNo(iDate, iSite);
+        const lines = [
+          `*MATERIAL INDENT: ${indentCode}*`,
+          `Date: ${iDate}`,
+          ...list.map(
+            (m, i) =>
+              `${i + 1}. ${m.name}${m.spec ? ` (${m.spec})` : ''} - ${num(m.qty)} ${m.unit || 'Nos'} [${findSite(m.siteId)?.name || 'Site'}]`
+          )
+        ];
+        try {
+          await navigator.clipboard.writeText(lines.join('\n'));
+          showToast('Indent copied! Ready to paste in WhatsApp.');
+        } catch {
+          prompt('Copy Supplier Indent:', lines.join('\n'));
+        }
+      });
+    }
+
+    if ($('matLiveStockWrap')) {
+      $('matLiveStockWrap').addEventListener('click', (e) => {
+        const btn = e.target.closest('[data-mark-mat-used]');
+        if (!btn) return;
+        const item = (state.materialRequests || []).find((m) => m.id === btn.dataset.markMatUsed);
+        if (!item) return;
+        item.status = 'Used';
+        saveData();
+        renderAll();
+        showToast(`${item.name} marked Used & removed from Live Stock.`);
+      });
     }
 
     if ($('materialListWrap')) {
@@ -3413,9 +3503,16 @@
   ];
 
   function seedDefaultMaterials() {
-    if (state.savedMaterialsSeeded) return;
+    if (state.savedMaterialsSeeded === 2) return;
     DEFAULT_SAVED_MATERIALS.forEach((m) => rememberMaterial(m));
-    state.savedMaterialsSeeded = true;
+    state.savedMaterialsSeeded = 2;
+  }
+
+  function getIndentNo(date, siteId) {
+    const d = (date || todayISO()).replace(/-/g, '');
+    if (!siteId) return `IND-${d}`;
+    const sIdx = state.sites.findIndex((s) => s.id === siteId);
+    return `IND-${d}-S${sIdx >= 0 ? sIdx + 1 : 1}`;
   }
 
   function rememberMaterial(mat) {
@@ -3502,10 +3599,12 @@
   }
 
   function getFilteredMaterials() {
+    const fDate = $('matFilterDate') ? $('matFilterDate').value : '';
     const fSite = $('matFilterSite') ? $('matFilterSite').value : '';
     const fStatus = $('matFilterStatus') ? $('matFilterStatus').value : '';
     const fQuery = ($('matFilterSearch')?.value || '').trim().toLowerCase();
     let list = [...(state.materialRequests || [])].sort((a, b) => (b.date || '').localeCompare(a.date || ''));
+    if (fDate) list = list.filter((m) => m.date === fDate);
     if (fSite) list = list.filter((m) => m.siteId === fSite);
     if (fStatus) list = list.filter((m) => m.status === fStatus);
     if (fQuery) {
@@ -3515,6 +3614,7 @@
           (m.name || '').toLowerCase().includes(fQuery) ||
           (m.spec || '').toLowerCase().includes(fQuery) ||
           (m.note || '').toLowerCase().includes(fQuery) ||
+          (m.indentNo || '').toLowerCase().includes(fQuery) ||
           sName.includes(fQuery)
         );
       });
@@ -3522,7 +3622,107 @@
     return list;
   }
 
+  function getIndentMaterials() {
+    const iDate = $('matIndentDate') ? $('matIndentDate').value : '';
+    const iSite = $('matIndentSite') ? $('matIndentSite').value : '';
+    let list = [...(state.materialRequests || [])];
+    if (iDate) list = list.filter((m) => m.date === iDate);
+    if (iSite) list = list.filter((m) => m.siteId === iSite);
+    return list;
+  }
+
+  function renderMaterialIndent() {
+    const wrap = $('matIndentPreviewWrap');
+    if (!wrap) return;
+    const iDate = $('matIndentDate') ? $('matIndentDate').value : '';
+    const iSite = $('matIndentSite') ? $('matIndentSite').value : '';
+    const list = getIndentMaterials();
+    if (list.length === 0) {
+      wrap.innerHTML = `<div class="empty-state">No material requests found for ${esc(iDate || 'selected date')}${iSite ? ` (${esc(findSite(iSite)?.name || '')})` : ''}.</div>`;
+      return;
+    }
+    const indentCode = getIndentNo(iDate, iSite);
+    wrap.innerHTML = `
+      <div style="margin-bottom:8px;font-size:0.88rem;color:#1e3a8a;">
+        <strong>Indent #: ${esc(indentCode)}</strong> • Date: <strong>${esc(dayLabel(iDate))}</strong> • Items: <strong>${list.length}</strong>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Indent #</th>
+              <th>Site</th>
+              <th>Material &amp; Size</th>
+              <th>Qty</th>
+              <th>Status</th>
+              <th>Note</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${list
+              .map(
+                (m) => `
+              <tr>
+                <td><small><strong>${esc(m.indentNo || getIndentNo(m.date, m.siteId))}</strong></small></td>
+                <td>${esc(findSite(m.siteId)?.name || 'Site')}</td>
+                <td><strong>${esc(m.name)}</strong>${m.spec ? ` (${esc(m.spec)})` : ''}</td>
+                <td><strong>${num(m.qty)} ${esc(m.unit || 'Nos')}</strong></td>
+                <td>${esc(m.status || 'Requested')}</td>
+                <td>${esc(m.note || '—')}</td>
+              </tr>`
+              )
+              .join('')}
+          </tbody>
+        </table>
+      </div>`;
+  }
+
+  function renderLiveStock() {
+    const wrap = $('matLiveStockWrap');
+    if (!wrap) return;
+    const inStock = (state.materialRequests || [])
+      .filter((m) => m.status === 'Delivered')
+      .sort((a, b) => (b.date || '').localeCompare(a.date || ''));
+    if (inStock.length === 0) {
+      wrap.innerHTML = '<div class="empty-state">No materials currently in stock. Change any item status to <strong>Delivered / In Stock</strong> to add it here.</div>';
+      return;
+    }
+    wrap.innerHTML = `
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Site</th>
+              <th>Material &amp; Size</th>
+              <th>In Stock Qty</th>
+              <th>Delivered Date</th>
+              <th>Action</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${inStock
+              .map((m) => {
+                const sName = findSite(m.siteId)?.name || 'Site';
+                return `
+                <tr>
+                  <td><button type="button" class="name-link" data-open-site-materials="${esc(m.siteId)}">${esc(sName)}</button></td>
+                  <td><strong>${esc(m.name)}</strong>${m.spec ? ` <small style="color:var(--muted)">(${esc(m.spec)})</small>` : ''}</td>
+                  <td><span class="badge badge-p">${num(m.qty)} ${esc(m.unit || 'Nos')}</span></td>
+                  <td>${esc(m.date)}</td>
+                  <td><button type="button" class="btn btn-secondary btn-sm" data-mark-mat-used="${esc(m.id)}">✓ Mark Used</button></td>
+                </tr>`;
+              })
+              .join('')}
+          </tbody>
+        </table>
+      </div>`;
+  }
+
   function renderMaterials() {
+    seedDefaultMaterials();
+    renderSavedMaterialsCatalog();
+    renderMaterialIndent();
+    renderLiveStock();
     const sumWrap = $('matSiteSummaryWrap');
     const listWrap = $('materialListWrap');
     const allMats = state.materialRequests || [];
@@ -3604,7 +3804,7 @@
         <table>
           <thead>
             <tr>
-              <th>Date</th>
+              <th>Date / Indent #</th>
               <th>Site</th>
               <th>Material &amp; Spec</th>
               <th>Qty</th>
@@ -3617,9 +3817,13 @@
             ${filtered
               .map((m) => {
                 const sName = findSite(m.siteId)?.name || 'Deleted Site';
+                const ind = m.indentNo || getIndentNo(m.date, m.siteId);
                 return `
                 <tr>
-                  <td>${esc(m.date)}</td>
+                  <td>
+                    <strong>${esc(m.date)}</strong>
+                    <br><small style="color:var(--muted)">${esc(ind)}</small>
+                  </td>
                   <td><button type="button" class="name-link" data-open-site="${esc(m.siteId)}">${esc(sName)}</button></td>
                   <td>
                     <strong>${esc(m.name)}</strong>
@@ -3644,10 +3848,11 @@
       </div>`;
   }
 
-  function buildMaterialsSheet() {
-    const list = getFilteredMaterials();
+  function buildMaterialsSheet(customList, customTitle) {
+    const list = customList || getFilteredMaterials();
     const rows = list.map((m) => [
       m.date || '',
+      m.indentNo || getIndentNo(m.date, m.siteId),
       findSite(m.siteId)?.name || 'Unassigned',
       m.name || '',
       m.spec || '',
@@ -3658,10 +3863,10 @@
     ]);
     return {
       name: 'Materials Stock List',
-      title: 'Site-Wise Material Request & Stock List',
+      title: customTitle || 'Site-Wise Material Request & Stock List',
       subtitle: `Generated on ${todayISO()} (${rows.length} entries)`,
-      headers: ['Date', 'Client / Site', 'Material', 'Size / Spec', 'Qty', 'Unit', 'Status', 'Note'],
-      colWidths: [90, 155, 170, 120, 65, 70, 100, 160],
+      headers: ['Date', 'Indent #', 'Client / Site', 'Material', 'Size / Spec', 'Qty', 'Unit', 'Status', 'Note'],
+      colWidths: [90, 110, 150, 165, 115, 65, 70, 100, 155],
       rows
     };
   }
@@ -4110,6 +4315,7 @@
     $('weekStart').value = shiftDaysISO(-6);
     $('weekEnd').value = todayISO();
     if ($('matDate')) $('matDate').value = todayISO();
+    if ($('matIndentDate')) $('matIndentDate').value = todayISO();
     $('invDate').value = todayISO();
     $('invNumber').value = `INV-${todayISO().replace(/-/g, '')}-01`;
 

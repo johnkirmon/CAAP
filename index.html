@@ -617,6 +617,39 @@
 
       <div class="card">
         <div class="card-header">
+          <h2>📄 Date-Wise Supplier Indent (Send to Supplier)</h2>
+        </div>
+        <p class="helper-text">Pick a date (and optional site) to generate and send that day's material indent to your supplier.</p>
+        <div class="form-grid no-print" style="margin-bottom:12px;">
+          <div class="form-group">
+            <label for="matIndentDate">Indent Date</label>
+            <input id="matIndentDate" type="date" />
+          </div>
+          <div class="form-group">
+            <label for="matIndentSite">Site (Optional)</label>
+            <select id="matIndentSite">
+              <option value="">All Sites</option>
+            </select>
+          </div>
+        </div>
+        <div class="btn-row no-print" style="margin-bottom:12px;">
+          <button id="matIndentPdfBtn" class="btn btn-primary btn-sm" type="button">📥 Download Supplier Indent PDF</button>
+          <button id="matIndentExcelBtn" class="btn btn-success btn-sm" type="button">📊 Download Indent Excel</button>
+          <button id="matIndentCopyBtn" class="btn btn-secondary btn-sm" type="button">📋 Copy Indent Text (WhatsApp)</button>
+        </div>
+        <div id="matIndentPreviewWrap"></div>
+      </div>
+
+      <div class="card">
+        <div class="card-header">
+          <h2>📦 Live Site Stock (Delivered / In Stock)</h2>
+        </div>
+        <p class="helper-text">Items marked <strong>Delivered</strong> are added to Live Stock automatically. Click <strong>✓ Mark Used</strong> (or change status to Used) to remove them from stock.</p>
+        <div id="matLiveStockWrap"></div>
+      </div>
+
+      <div class="card">
+        <div class="card-header">
           <h2>🏠 Site-Wise Material Summary</h2>
         </div>
         <div id="matSiteSummaryWrap"></div>
@@ -631,6 +664,10 @@
           </div>
         </div>
         <div class="form-grid no-print" style="margin-bottom:12px;">
+          <div class="form-group">
+            <label for="matFilterDate">Filter by Date</label>
+            <input id="matFilterDate" type="date" />
+          </div>
           <div class="form-group">
             <label for="matFilterSite">Filter by Site</label>
             <select id="matFilterSite">
