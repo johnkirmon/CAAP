@@ -12,7 +12,7 @@
   const fmtDate = (iso) => {
     if (!iso) return '';
     const m = String(iso).match(/^(\d{4})-(\d{2})-(\d{2})$/);
-    return m ? `${m[3]}-${m[2]}-${m[1]}` : String(iso);
+    return m ? `${m[3]}/${m[2]}/${m[1]}` : String(iso);
   };
   const dayLabel = (iso) => {
     if (!iso) return '';
@@ -1424,7 +1424,7 @@
         <div class="inv-meta">
           <div class="inv-meta-title">INVOICE</div>
           <div><strong>Invoice #:</strong> ${esc(inv.invNumber)}</div>
-          <div><strong>Date:</strong> ${esc(inv.invDate)}</div>
+          <div><strong>Date:</strong> ${esc(fmtDate(inv.invDate))}</div>
         </div>
       </div>
 
@@ -1662,7 +1662,7 @@
     textAt(45, 756, 10, 'F1', `Carpentry & Woodwork | Mobile: ${inv.bizPhone}`, '0.35 0.42 0.50');
     textAt(450, 774, 18, 'F2', 'INVOICE', theme.heading);
     textAt(450, 758, 9, 'F1', `Invoice #: ${inv.invNumber}`, '0.25 0.32 0.40');
-    textAt(450, 745, 9, 'F1', `Date: ${inv.invDate}`, '0.25 0.32 0.40');
+    textAt(450, 745, 9, 'F1', `Date: ${fmtDate(inv.invDate)}`, '0.25 0.32 0.40');
     hLine(45, 550, 734);
 
     let y = 712;
@@ -2219,10 +2219,10 @@
         const sheet = {
           name: 'Site Materials',
           title: `${sName} - Material Request & Stock List`,
-          subtitle: `Generated on ${todayISO()} (${items.length} entries)`,
+          subtitle: `Generated on ${fmtDate(todayISO())} (${items.length} entries)`,
           headers: ['Date', 'Material', 'Size / Spec', 'Qty', 'Unit', 'Status', 'Note'],
           colWidths: [95, 175, 120, 70, 75, 105, 170],
-          rows: items.map((m) => [m.date || '', m.name || '', m.spec || '', num(m.qty), m.unit || 'Nos', m.status || 'Requested', m.note || ''])
+          rows: items.map((m) => [fmtDate(m.date || ''), m.name || '', m.spec || '', num(m.qty), m.unit || 'Nos', m.status || 'Requested', m.note || ''])
         };
         const safe = sName.replace(/[^a-zA-Z0-9_-]/g, '_');
         downloadExcelWorkbook(`${safe}-materials-${todayISO()}.xls`, [sheet]);
@@ -3031,7 +3031,7 @@
         const iSite = $('matIndentSite') ? $('matIndentSite').value : '';
         const siteLabel = iSite ? findSite(iSite)?.name || 'Site' : 'All Sites';
         const indentCode = getIndentNo(iDate, iSite);
-        const blob = buildMaterialPdfBytes(list, `${indentCode} | ${iDate} | ${siteLabel}`);
+        const blob = buildMaterialPdfBytes(list, `${indentCode} | ${fmtDate(iDate)} | ${siteLabel}`);
         const a = document.createElement('a');
         a.href = URL.createObjectURL(blob);
         a.download = `supplier-indent-${iDate || todayISO()}.pdf`;
@@ -3049,7 +3049,7 @@
         const indentCode = getIndentNo(iDate, iSite);
         downloadExcelWorkbook(
           `supplier-indent-${iDate || todayISO()}.xls`,
-          [buildMaterialsSheet(list, `Supplier Material Indent - ${indentCode} (${iDate})`)]
+          [buildMaterialsSheet(list, `Supplier Material Indent - ${indentCode} (${fmtDate(iDate)})`)]
         );
         showToast(`Indent Excel downloaded: ${indentCode}`);
       });
@@ -3067,7 +3067,7 @@
         const indentCode = getIndentNo(iDate, iSite);
         const lines = [
           `*MATERIAL INDENT: ${indentCode}*`,
-          `Date: ${iDate}`,
+          `Date: ${fmtDate(iDate)}`,
           ...list.map(
             (m, i) =>
               `${i + 1}. ${m.name}${m.spec ? ` (${m.spec})` : ''} - ${num(m.qty)} ${m.unit || 'Nos'} [${findSite(m.siteId)?.name || 'Site'}]`
@@ -3379,7 +3379,7 @@
     return {
       name: 'Summary KPIs',
       title: 'Carpenter Ledger Pro - Complete Summary',
-      subtitle: `Generated on ${todayISO()} | Active PIN: ${activePin}`,
+      subtitle: `Generated on ${fmtDate(todayISO())} | Active PIN: ${activePin}`,
       headers: ['Metric', 'Value'],
       colWidths: [220, 140],
       rows: [
@@ -3442,7 +3442,7 @@
     const filterDesc = [
       fSite ? `Site: ${findSite(fSite)?.name || fSite}` : 'All Sites',
       fCarp ? `Carpenter: ${findCarpenter(fCarp)?.name || fCarp}` : 'All Carpenters',
-      fStart || fEnd ? `Dates: ${fStart || '...'} to ${fEnd || '...'}` : 'All Dates'
+      fStart || fEnd ? `Dates: ${fStart ? fmtDate(fStart) : '...'} to ${fEnd ? fmtDate(fEnd) : '...'}` : 'All Dates'
     ].join(' | ');
 
     return {
@@ -3479,7 +3479,7 @@
     return {
       name: 'Site Summary',
       title: 'Site-Wise Attendance & Account Summary',
-      subtitle: `Generated on ${todayISO()}`,
+      subtitle: `Generated on ${fmtDate(todayISO())}`,
       headers: ['Client / Site', 'Contact Person', 'Phone', 'Work Days', 'OT Amount (Rs.)', 'Labor Cost (Rs.)', 'Advances Received (Rs.)', 'Balance (Rs.)'],
       colWidths: [170, 120, 100, 85, 110, 110, 130, 110],
       rows,
@@ -3509,7 +3509,7 @@
     return {
       name: 'Carpenter Financial',
       title: 'Carpenter-Wise Attendance & Financial Summary',
-      subtitle: `Generated on ${todayISO()}`,
+      subtitle: `Generated on ${fmtDate(todayISO())}`,
       headers: ['Carpenter', 'Phone', 'Daily Rate (Rs.)', 'Work Days', 'OT / Extra (Rs.)', 'Total Earned (Rs.)', 'Paid (Rs.)', 'Advance (Rs.)', 'Net Balance (Rs.)'],
       colWidths: [150, 100, 100, 85, 110, 115, 100, 100, 115],
       rows,
@@ -3537,7 +3537,7 @@
     return {
       name: 'Weekly Wages',
       title: 'Weekly Attendance & Wage Summary',
-      subtitle: `Period: ${start || 'Start'} to ${end || 'End'}`,
+      subtitle: `Period: ${start ? fmtDate(start) : 'Start'} to ${end ? fmtDate(end) : 'End'}`,
       headers: ['Carpenter', 'Daily Rate (Rs.)', 'Days Worked', 'Weekly Earnings (Rs.)'],
       colWidths: [170, 110, 100, 130],
       rows,
@@ -3570,7 +3570,7 @@
       totOt += otAmt;
       totExtra += extraAmt;
       totEarned += earned;
-      return [a.date || '', cName, statusLabel, otLabel, otAmt, extraAmt, sName, earned];
+      return [fmtDate(a.date || ''), cName, statusLabel, otLabel, otAmt, extraAmt, sName, earned];
     });
 
     return {
@@ -3595,13 +3595,13 @@
     const rows = allTx.map((tx) => {
       const amt = num(tx.amount);
       totAmt += amt;
-      return [tx.date || '', tx.name, tx.kind, amt, tx.receivedBy || '', tx.note || ''];
+      return [fmtDate(tx.date || ''), tx.name, tx.kind, amt, tx.receivedBy || '', tx.note || ''];
     });
 
     return {
       name: 'Payments & Advances',
       title: 'All Payments & Advances History',
-      subtitle: `Generated on ${todayISO()}`,
+      subtitle: `Generated on ${fmtDate(todayISO())}`,
       headers: ['Date', 'Carpenter / Site', 'Type', 'Amount (Rs.)', 'Received By', 'Note'],
       colWidths: [95, 150, 105, 110, 120, 180],
       rows,
@@ -3624,7 +3624,7 @@
       totBal += bal;
       return [
         inv.invNumber || '',
-        inv.invDate || '',
+        fmtDate(inv.invDate || ''),
         inv.clientName || '',
         inv.clientPhone || '',
         (inv.items || []).length,
@@ -3637,7 +3637,7 @@
     return {
       name: 'Saved Invoices',
       title: 'Saved Client Invoices History',
-      subtitle: `Generated on ${todayISO()}`,
+      subtitle: `Generated on ${fmtDate(todayISO())}`,
       headers: ['Invoice #', 'Date', 'Client Name', 'Client Phone', 'Items', 'Subtotal (Rs.)', 'Advance Paid (Rs.)', 'Balance Due (Rs.)'],
       colWidths: [115, 95, 155, 105, 65, 110, 115, 115],
       rows,
@@ -4177,7 +4177,7 @@
   function buildMaterialsSheet(customList, customTitle) {
     const list = customList || getFilteredMaterials();
     const rows = list.map((m) => [
-      m.date || '',
+      fmtDate(m.date || ''),
       m.indentNo || getIndentNo(m.date, m.siteId),
       findSite(m.siteId)?.name || 'Unassigned',
       m.name || '',
@@ -4190,7 +4190,7 @@
     return {
       name: 'Materials Stock List',
       title: customTitle || 'Site-Wise Material Request & Stock List',
-      subtitle: `Generated on ${todayISO()} (${rows.length} entries)`,
+      subtitle: `Generated on ${fmtDate(todayISO())} (${rows.length} entries)`,
       headers: ['Date', 'Indent #', 'Client / Site', 'Material', 'Size / Spec', 'Qty', 'Unit', 'Status', 'Note'],
       colWidths: [90, 110, 150, 165, 115, 65, 70, 100, 155],
       rows
@@ -4213,7 +4213,7 @@
     return {
       name: 'Material Site Summary',
       title: 'Site-Wise Material Stock Summary',
-      subtitle: `Generated on ${todayISO()}`,
+      subtitle: `Generated on ${fmtDate(todayISO())}`,
       headers: ['Client / Site', 'Total Items', 'Requested', 'Ordered', 'Delivered / Stock', 'Used'],
       colWidths: [180, 90, 90, 90, 120, 90],
       rows
@@ -4241,7 +4241,7 @@
 
     rectFill(45, 756, 505, 42, '0.12 0.23 0.37');
     textAt(56, 779, 15, 'F2', 'SITE-WISE MATERIAL REQUEST & STOCK LIST', '1 1 1');
-    textAt(56, 764, 9, 'F1', `Vinod Monteiro  |  Filter: ${siteLabel}  |  Date: ${todayISO()}`, '0.85 0.90 0.96');
+    textAt(56, 764, 9, 'F1', `Vinod Monteiro  |  Filter: ${siteLabel}  |  Date: ${fmtDate(todayISO())}`, '0.85 0.90 0.96');
 
     let y = 732;
     rectFill(45, y - 6, 505, 22, '0.94 0.96 0.98');
@@ -4256,7 +4256,7 @@
     list.slice(0, 32).forEach((m) => {
       const sName = findSite(m.siteId)?.name || 'Unassigned';
       const matLabel = m.spec ? `${m.name} (${m.spec})` : m.name;
-      textAt(50, y, 8.5, 'F1', String(m.date || '').slice(0, 10));
+      textAt(50, y, 8.5, 'F1', fmtDate(m.date || '').slice(0, 10));
       textAt(110, y, 8.5, 'F1', sName.slice(0, 18));
       textAt(210, y, 8.5, 'F2', matLabel.slice(0, 34));
       textAt(395, y, 8.5, 'F1', `${num(m.qty)} ${m.unit || 'Nos'}`.slice(0, 14));
@@ -4461,7 +4461,7 @@
                 ? txs
                     .map(
                       (t) => `<tr>
-                        <td>${esc(t.date)}</td>
+                        <td>${esc(fmtDate(t.date))}</td>
                         <td>${esc(t.kind)}</td>
                         <td><strong>${money(t.amount)}</strong></td>
                         <td>${esc(t.receivedBy || '—')}</td>
@@ -4592,7 +4592,7 @@
                 ? advs
                     .map(
                       (ca) => `<tr>
-                        <td>${esc(ca.date)}</td>
+                        <td>${esc(fmtDate(ca.date))}</td>
                         <td><strong>${money(ca.amount)}</strong></td>
                         <td>${esc(ca.receivedBy || '—')}</td>
                         <td>${esc(ca.note || '—')}</td>
