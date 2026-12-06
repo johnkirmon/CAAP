@@ -783,6 +783,7 @@
                 <th>Type</th>
                 <th>Amount</th>
                 <th>Received By</th>
+                <th>Received From</th>
                 <th>Note</th>
                 <th>Action</th>
               </tr>
@@ -808,6 +809,7 @@
                     <td><span class="badge ${badgeCls}">${tx.kind}</span></td>
                     <td><strong>${money(tx.amount)}</strong></td>
                     <td>${esc(tx.receivedBy || '—')}</td>
+                    <td>${esc(tx.receivedFrom || '—')}</td>
                     <td>${esc(tx.note || '—')}</td>
                     <td>
                       <button class="btn btn-secondary btn-sm" data-edit-tx="${esc(tx.kind)}|${esc(tx.id)}" type="button">Edit</button>
@@ -1127,6 +1129,8 @@
     const clientPhone = $('invClientPhone').value.trim();
     const clientAddress = $('invClientAddress').value.trim();
     const advancePaid = num($('invAdvancePaid').value);
+    const advanceDate = $('invAdvanceDate') ? $('invAdvanceDate').value : '';
+    const advanceFrom = $('invAdvanceFrom') ? $('invAdvanceFrom').value.trim() : '';
     const sqftRate = $('invSqftRate') ? num($('invSqftRate').value) : 150;
     const discountPct = $('invDiscountPct') ? num($('invDiscountPct').value) : 0;
     const notes = $('invNotes').value.trim();
@@ -1189,6 +1193,8 @@
       items,
       subtotal,
       advancePaid,
+      advanceDate,
+      advanceFrom,
       balanceDue,
       notes,
       template
@@ -1444,6 +1450,8 @@
       clientPhone: $('invClientPhone').value,
       clientAddress: $('invClientAddress').value,
       advancePaid: $('invAdvancePaid').value,
+      advanceDate: $('invAdvanceDate') ? $('invAdvanceDate').value : '',
+      advanceFrom: $('invAdvanceFrom') ? $('invAdvanceFrom').value : '',
       sqftRate: $('invSqftRate') ? $('invSqftRate').value : '150',
       discountPct: $('invDiscountPct') ? $('invDiscountPct').value : '0',
       notes: $('invNotes').value,
@@ -1465,6 +1473,8 @@
     if (d.clientPhone !== undefined) $('invClientPhone').value = d.clientPhone;
     if (d.clientAddress !== undefined) $('invClientAddress').value = d.clientAddress;
     if (d.advancePaid !== undefined) $('invAdvancePaid').value = d.advancePaid;
+    if (d.advanceDate !== undefined && $('invAdvanceDate')) $('invAdvanceDate').value = d.advanceDate;
+    if (d.advanceFrom !== undefined && $('invAdvanceFrom')) $('invAdvanceFrom').value = d.advanceFrom;
     if (d.sqftRate !== undefined && $('invSqftRate')) $('invSqftRate').value = d.sqftRate;
     if (d.discountPct !== undefined && $('invDiscountPct')) $('invDiscountPct').value = d.discountPct;
     if (d.notes !== undefined) $('invNotes').value = d.notes;
@@ -1630,7 +1640,7 @@
         <div class="inv-total-line"><span>Bill Total</span><span>${money(inv.billTotal)}</span></div>
         ${inv.discountPct > 0 ? `<div class="inv-total-line"><span>Discount (${inv.discountPct}%)</span><span>-${money(inv.discountAmount)}</span></div>` : ''}
         <div class="inv-total-line"><span>Net Bill</span><span>${money(inv.subtotal)}</span></div>
-        <div class="inv-total-line"><span>Less: Advance / Paid</span><span>${money(inv.advancePaid)}</span></div>
+        <div class="inv-total-line"><span>Less: Advance / Paid${inv.advanceDate || inv.advanceFrom ? ` (${[inv.advanceDate ? fmtDate(inv.advanceDate) : '', inv.advanceFrom ? `From: ${esc(inv.advanceFrom)}` : ''].filter(Boolean).join(' • ')})` : ''}</span><span>${money(inv.advancePaid)}</span></div>
         <div class="inv-total-line grand"><span>Balance Due</span><span>${money(inv.balanceDue)}</span></div>
       </div>
 
@@ -1878,6 +1888,11 @@
     y -= 16;
     textAt(355, y, 10, 'F1', 'Less Advance:');
     textAt(475, y, 10, 'F1', rs(inv.advancePaid));
+    if (inv.advanceDate || inv.advanceFrom) {
+      y -= 13;
+      const advMeta = [inv.advanceDate ? fmtDate(inv.advanceDate) : '', inv.advanceFrom ? `From: ${inv.advanceFrom}` : ''].filter(Boolean).join(', ');
+      textAt(355, y, 8, 'F1', `(${advMeta.slice(0, 34)})`, '0.35 0.42 0.50');
+    }
     y -= 26;
     rectFill(345, y - 6, 205, 24, theme.tint);
     textAt(355, y + 2, 11, 'F2', 'Balance Due:', theme.heading);
@@ -2249,10 +2264,12 @@
         date: $('clientAdvDate').value || todayISO(),
         amount,
         receivedBy: $('clientAdvReceivedBy') ? $('clientAdvReceivedBy').value.trim() : '',
+        receivedFrom: $('clientAdvReceivedFrom') ? $('clientAdvReceivedFrom').value.trim() : '',
         note: $('clientAdvNote').value.trim()
       });
       $('clientAdvAmount').value = '';
       if ($('clientAdvReceivedBy')) $('clientAdvReceivedBy').value = '';
+      if ($('clientAdvReceivedFrom')) $('clientAdvReceivedFrom').value = '';
       $('clientAdvNote').value = '';
       saveData();
       renderAll();
@@ -2271,10 +2288,12 @@
         date: $('payDate').value || todayISO(),
         amount,
         receivedBy: $('payReceivedBy') ? $('payReceivedBy').value.trim() : '',
+        receivedFrom: $('payReceivedFrom') ? $('payReceivedFrom').value.trim() : '',
         note: $('payNote').value.trim()
       });
       $('payAmount').value = '';
       if ($('payReceivedBy')) $('payReceivedBy').value = '';
+      if ($('payReceivedFrom')) $('payReceivedFrom').value = '';
       $('payNote').value = '';
       saveData();
       renderAll();
@@ -2293,10 +2312,12 @@
         date: $('advDate').value || todayISO(),
         amount,
         receivedBy: $('advReceivedBy') ? $('advReceivedBy').value.trim() : '',
+        receivedFrom: $('advReceivedFrom') ? $('advReceivedFrom').value.trim() : '',
         note: $('advNote').value.trim()
       });
       $('advAmount').value = '';
       if ($('advReceivedBy')) $('advReceivedBy').value = '';
+      if ($('advReceivedFrom')) $('advReceivedFrom').value = '';
       $('advNote').value = '';
       saveData();
       renderAll();
@@ -2360,6 +2381,7 @@
         rec.date = $('epDate').value || rec.date;
         rec.amount = num($('epAmount').value);
         rec.receivedBy = $('epReceivedBy').value.trim();
+        if ($('epReceivedFrom')) rec.receivedFrom = $('epReceivedFrom').value.trim();
         rec.note = $('epNote').value.trim();
         $('editPaymentModal').classList.remove('open');
         saveData();
@@ -2530,7 +2552,7 @@
     $('printSummaryBtn').addEventListener('click', () => window.print());
 
     // Invoice Events
-    ['invBizName', 'invBizPhone', 'invNumber', 'invDate', 'invClientName', 'invClientPhone', 'invClientAddress', 'invAdvancePaid', 'invSqftRate', 'invDiscountPct', 'invNotes'].forEach((id) => {
+    ['invBizName', 'invBizPhone', 'invNumber', 'invDate', 'invClientName', 'invClientPhone', 'invClientAddress', 'invAdvancePaid', 'invAdvanceDate', 'invAdvanceFrom', 'invSqftRate', 'invDiscountPct', 'invNotes'].forEach((id) => {
       if (!$(id)) return;
       $(id).addEventListener('input', () => {
         if (id === 'invSqftRate') renderSqftItems();
@@ -2885,6 +2907,8 @@
         $('invClientPhone').value = inv.clientPhone || '';
         $('invClientAddress').value = inv.clientAddress || '';
         $('invAdvancePaid').value = String(inv.advancePaid || 0);
+        if ($('invAdvanceDate')) $('invAdvanceDate').value = inv.advanceDate || '';
+        if ($('invAdvanceFrom')) $('invAdvanceFrom').value = inv.advanceFrom || '';
         $('invNotes').value = inv.notes || '';
         if ($('invSqftRate')) $('invSqftRate').value = String(inv.sqftRate ?? 150);
         if ($('invDiscountPct')) $('invDiscountPct').value = String(inv.discountPct ?? 0);
@@ -3901,17 +3925,17 @@
     const rows = allTx.map((tx) => {
       const amt = num(tx.amount);
       totAmt += amt;
-      return [fmtDate(tx.date || ''), tx.name, tx.kind, amt, tx.receivedBy || '', tx.note || ''];
+      return [fmtDate(tx.date || ''), tx.name, tx.kind, amt, tx.receivedBy || '', tx.receivedFrom || '', tx.note || ''];
     });
 
     return {
       name: 'Payments & Advances',
       title: 'All Payments & Advances History',
       subtitle: `Generated on ${fmtDate(todayISO())}`,
-      headers: ['Date', 'Carpenter / Site', 'Type', 'Amount (Rs.)', 'Received By', 'Note'],
-      colWidths: [95, 150, 105, 110, 120, 180],
+      headers: ['Date', 'Carpenter / Site', 'Type', 'Amount (Rs.)', 'Received By', 'Received From', 'Note'],
+      colWidths: [95, 150, 105, 110, 115, 115, 170],
       rows,
-      totalRow: rows.length ? ['Total', '', '', totAmt, '', ''] : null
+      totalRow: rows.length ? ['Total', '', '', totAmt, '', '', ''] : null
     };
   }
 
@@ -4616,6 +4640,7 @@
     $('epDate').value = rec.date || todayISO();
     $('epAmount').value = String(num(rec.amount));
     $('epReceivedBy').value = rec.receivedBy || '';
+    if ($('epReceivedFrom')) $('epReceivedFrom').value = rec.receivedFrom || '';
     $('epNote').value = rec.note || '';
     modal.classList.add('open');
   }
@@ -4669,7 +4694,7 @@
       ),
       '',
       `Total Bill: *${money(inv.subtotal)}*`,
-      `Less Advance: ${money(inv.advancePaid)}`,
+      `Less Advance: ${money(inv.advancePaid)}${inv.advanceDate || inv.advanceFrom ? ` (${[inv.advanceDate ? fmtDate(inv.advanceDate) : '', inv.advanceFrom ? `From: ${inv.advanceFrom}` : ''].filter(Boolean).join(', ')})` : ''}`,
       `*Balance Due: ${money(inv.balanceDue)}*`
     ];
     if (inv.notes) lines.push('', `Note: ${inv.notes}`);
@@ -5096,7 +5121,7 @@
       <h4 style="margin:10px 0 6px;">Client Advances Received (${advs.length})</h4>
       <div class="table-wrap" style="margin-bottom:14px;">
         <table>
-          <thead><tr><th>Date</th><th>Amount</th><th>Received By</th><th>Note</th></tr></thead>
+          <thead><tr><th>Date</th><th>Amount</th><th>Received By</th><th>Received From</th><th>Note</th></tr></thead>
           <tbody>
             ${
               advs.length
@@ -5106,11 +5131,12 @@
                         <td>${esc(fmtDate(ca.date))}</td>
                         <td><strong>${money(ca.amount)}</strong></td>
                         <td>${esc(ca.receivedBy || '—')}</td>
+                        <td>${esc(ca.receivedFrom || '—')}</td>
                         <td>${esc(ca.note || '—')}</td>
                       </tr>`
                     )
                     .join('')
-                : '<tr><td colspan="4" style="text-align:center;color:var(--muted);">No client advances recorded.</td></tr>'
+                : '<tr><td colspan="5" style="text-align:center;color:var(--muted);">No client advances recorded.</td></tr>'
             }
           </tbody>
         </table>

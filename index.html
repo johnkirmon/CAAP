@@ -268,6 +268,10 @@
                 <input id="payReceivedBy" type="text" placeholder="e.g. Vinod / Cash / GPay" />
               </div>
               <div class="form-group">
+                <label for="payReceivedFrom">Paid / Received From</label>
+                <input id="payReceivedFrom" type="text" placeholder="e.g. Office / Bank / Client" />
+              </div>
+              <div class="form-group">
                 <label for="payNote">Payment Notes</label>
                 <input id="payNote" type="text" placeholder="e.g. Saturday settlement" />
               </div>
@@ -297,6 +301,10 @@
               <div class="form-group">
                 <label for="advReceivedBy">Given / Received By</label>
                 <input id="advReceivedBy" type="text" placeholder="e.g. Vinod / Cash / GPay" />
+              </div>
+              <div class="form-group">
+                <label for="advReceivedFrom">Given / Received From</label>
+                <input id="advReceivedFrom" type="text" placeholder="e.g. Office / Bank / Client" />
               </div>
               <div class="form-group">
                 <label for="advNote">Advance Note</label>
@@ -330,6 +338,10 @@
             <div class="form-group">
               <label for="clientAdvReceivedBy">Payment Received By *</label>
               <input id="clientAdvReceivedBy" type="text" placeholder="e.g. Vinod / Roshan / GPay" />
+            </div>
+            <div class="form-group">
+              <label for="clientAdvReceivedFrom">Payment Received From</label>
+              <input id="clientAdvReceivedFrom" type="text" placeholder="e.g. Client / Owner / Supervisor" />
             </div>
             <div class="form-group">
               <label for="clientAdvNote">Notes / Mode</label>
@@ -485,8 +497,16 @@
 
         <div class="form-grid">
           <div class="form-group">
-            <label for="invAdvancePaid">Less: Advance / Paid (₹)</label>
+            <label for="invAdvancePaid">Advance Received (₹) (How Much)</label>
             <input id="invAdvancePaid" type="number" min="0" step="1" value="0" />
+          </div>
+          <div class="form-group">
+            <label for="invAdvanceDate">Advance Received Date (When)</label>
+            <input id="invAdvanceDate" type="date" />
+          </div>
+          <div class="form-group">
+            <label for="invAdvanceFrom">Advance Received From</label>
+            <input id="invAdvanceFrom" type="text" placeholder="e.g. Client / Owner / GPay" />
           </div>
           <div class="form-group">
             <label for="invTemplate">Invoice Format / Style</label>
@@ -985,6 +1005,10 @@
         <div class="form-group" style="margin-bottom:10px;">
           <label for="epReceivedBy">Received / Paid By</label>
           <input id="epReceivedBy" type="text" placeholder="e.g. Vinod / Cash / GPay" />
+        </div>
+        <div class="form-group" style="margin-bottom:10px;">
+          <label for="epReceivedFrom">Received / Paid From</label>
+          <input id="epReceivedFrom" type="text" placeholder="e.g. Client / Owner / Bank" />
         </div>
         <div class="form-group" style="margin-bottom:14px;">
           <label for="epNote">Note</label>
