@@ -52,6 +52,9 @@
     invoices: [],
     lockedDates: {},
     savedInvoiceItems: [],
+    materialRequests: [],
+    savedMaterials: [],
+    savedMaterialsSeeded: false,
     invoiceDraft: null,
     lastBatchSite: '',
     updatedAt: null
@@ -114,7 +117,10 @@
         carpenterAdvances: Array.isArray(parsed.carpenterAdvances) ? parsed.carpenterAdvances : [],
         clientAdvances: Array.isArray(parsed.clientAdvances) ? parsed.clientAdvances : [],
         invoices: Array.isArray(parsed.invoices) ? parsed.invoices : [],
+        lockedDates: parsed.lockedDates && typeof parsed.lockedDates === 'object' ? parsed.lockedDates : {},
         savedInvoiceItems: Array.isArray(parsed.savedInvoiceItems) ? parsed.savedInvoiceItems : [],
+        materialRequests: Array.isArray(parsed.materialRequests) ? parsed.materialRequests : [],
+        savedMaterials: Array.isArray(parsed.savedMaterials) ? parsed.savedMaterials : [],
         invoiceDraft: parsed.invoiceDraft && typeof parsed.invoiceDraft === 'object' ? parsed.invoiceDraft : null,
         lastBatchSite: typeof parsed.lastBatchSite === 'string' ? parsed.lastBatchSite : ''
       };
@@ -296,6 +302,18 @@
       const prev = $('invSiteSelect').value;
       $('invSiteSelect').innerHTML = siteOptions;
       $('invSiteSelect').value = prev;
+    }
+    if ($('matSiteSelect')) {
+      const prevMatSite = $('matSiteSelect').value;
+      $('matSiteSelect').innerHTML = siteOptions;
+      $('matSiteSelect').value = prevMatSite;
+    }
+    if ($('matFilterSite')) {
+      const prevMatFilter = $('matFilterSite').value;
+      $('matFilterSite').innerHTML = ['<option value="">All Sites</option>']
+        .concat(state.sites.map((s) => `<option value="${esc(s.id)}">${esc(s.name)}</option>`))
+        .join('');
+      $('matFilterSite').value = prevMatFilter;
     }
 
     const carpOptions = ['<option value="">-- Select Carpenter --</option>']
@@ -1714,6 +1732,8 @@
     renderInvoiceItems();
     renderSavedItemsCatalog();
     renderSavedInvoices();
+    renderSavedMaterialsCatalog();
+    renderMaterials();
     renderCloudFields();
   }
 
@@ -2129,6 +2149,44 @@
         openSiteDetailsModal(siteBtn.dataset.openSite);
         return;
       }
+      const siteMatBtn = e.target.closest('[data-open-site-materials]');
+      if (siteMatBtn) {
+        openSiteMaterialsModal(siteMatBtn.dataset.openSiteMaterials);
+        return;
+      }
+      const siteMatExcel = e.target.closest('[data-site-mat-excel]');
+      if (siteMatExcel) {
+        const sId = siteMatExcel.dataset.siteMatExcel;
+        const sName = findSite(sId)?.name || 'Site';
+        const items = (state.materialRequests || []).filter((m) => m.siteId === sId);
+        const sheet = {
+          name: 'Site Materials',
+          title: `${sName} - Material Request & Stock List`,
+          subtitle: `Generated on ${todayISO()} (${items.length} entries)`,
+          headers: ['Date', 'Material', 'Size / Spec', 'Qty', 'Unit', 'Status', 'Note'],
+          colWidths: [95, 175, 120, 70, 75, 105, 170],
+          rows: items.map((m) => [m.date || '', m.name || '', m.spec || '', num(m.qty), m.unit || 'Nos', m.status || 'Requested', m.note || ''])
+        };
+        const safe = sName.replace(/[^a-zA-Z0-9_-]/g, '_');
+        downloadExcelWorkbook(`${safe}-materials-${todayISO()}.xls`, [sheet]);
+        showToast(`Excel downloaded for ${sName}`);
+        return;
+      }
+      const siteMatPdf = e.target.closest('[data-site-mat-pdf]');
+      if (siteMatPdf) {
+        const sId = siteMatPdf.dataset.siteMatPdf;
+        const sName = findSite(sId)?.name || 'Site';
+        const items = (state.materialRequests || []).filter((m) => m.siteId === sId);
+        const blob = buildMaterialPdfBytes(items, sName);
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(blob);
+        const safe = sName.replace(/[^a-zA-Z0-9_-]/g, '_');
+        a.download = `${safe}-materials-${todayISO()}.pdf`;
+        a.click();
+        URL.revokeObjectURL(a.href);
+        showToast(`PDF downloaded for ${sName}`);
+        return;
+      }
       const editAttBtn = e.target.closest('[data-edit-att]');
       if (editAttBtn) {
         openEditAttendanceModal(editAttBtn.dataset.editAtt);
@@ -2380,7 +2438,8 @@
       $('invClientPhone').value = '';
       $('invClientAddress').value = '';
       $('invAdvancePaid').value = '0';
-      $('invDate').value = todayISO();
+      if ($('matDate')) $('matDate').value = todayISO();
+    $('invDate').value = todayISO();
       $('invNumber').value = `INV-${todayISO().replace(/-/g, '')}-01`;
       invItems = [{ description: 'Carpentry Work / Labor', unit: 'qty', qty: 1, widthMm: 0, heightMm: 0, rate: 0 }];
       saveData({ sync: true });
@@ -2688,6 +2747,162 @@
     }
     if ($('expInvoicesExcelBtn')) {
       $('expInvoicesExcelBtn').addEventListener('click', () => exportReportToExcel('invoices'));
+    }
+
+    // Material Management Events
+    if ($('matSavedSelect')) {
+      $('matSavedSelect').addEventListener('change', () => {
+        const idx = $('matSavedSelect').value;
+        if (idx === '') return;
+        const m = (state.savedMaterials || [])[Number(idx)];
+        if (!m) return;
+        $('matName').value = m.name || '';
+        $('matSpec').value = m.spec || '';
+        $('matUnit').value = m.unit || 'Nos';
+        $('matQty').focus();
+      });
+    }
+
+    if ($('matName')) {
+      $('matName').addEventListener('change', () => {
+        const val = $('matName').value.trim().toLowerCase();
+        const match = (state.savedMaterials || []).find((m) => m.name.toLowerCase() === val);
+        if (match) {
+          if (!$('matSpec').value.trim()) $('matSpec').value = match.spec || '';
+          $('matUnit').value = match.unit || 'Nos';
+        }
+      });
+    }
+
+    if ($('materialForm')) {
+      $('materialForm').addEventListener('submit', (e) => {
+        e.preventDefault();
+        const siteId = $('matSiteSelect').value;
+        const name = $('matName').value.trim();
+        const qty = num($('matQty').value);
+        if (!siteId || !name || qty <= 0) return;
+        const spec = $('matSpec').value.trim();
+        const unit = $('matUnit').value || 'Nos';
+        const status = $('matStatus').value || 'Requested';
+        const date = $('matDate').value || todayISO();
+        const note = $('matNote').value.trim();
+
+        if (!Array.isArray(state.materialRequests)) state.materialRequests = [];
+        state.materialRequests.push({
+          id: uid(),
+          siteId,
+          date,
+          name,
+          spec,
+          unit,
+          qty,
+          status,
+          note,
+          createdAt: new Date().toISOString()
+        });
+        rememberMaterial({ name, spec, unit });
+
+        $('matQty').value = '';
+        $('matNote').value = '';
+        if ($('matSavedSelect')) $('matSavedSelect').value = '';
+        saveData();
+        renderAll();
+        showToast('Material request added.');
+      });
+    }
+
+    ['matFilterSite', 'matFilterStatus'].forEach((id) => {
+      if ($(id)) $(id).addEventListener('change', renderMaterials);
+    });
+    if ($('matFilterSearch')) {
+      $('matFilterSearch').addEventListener('input', renderMaterials);
+    }
+
+    if ($('materialListWrap')) {
+      $('materialListWrap').addEventListener('change', (e) => {
+        const sel = e.target.closest('.mat-row-status');
+        if (!sel) return;
+        const item = (state.materialRequests || []).find((m) => m.id === sel.dataset.matId);
+        if (!item) return;
+        item.status = sel.value;
+        saveData();
+        renderMaterials();
+        showToast('Material status updated.');
+      });
+
+      $('materialListWrap').addEventListener('click', (e) => {
+        const delBtn = e.target.closest('[data-del-mat]');
+        if (!delBtn) return;
+        state.materialRequests = (state.materialRequests || []).filter((m) => m.id !== delBtn.dataset.delMat);
+        saveData();
+        renderAll();
+        showToast('Material request deleted.');
+      });
+    }
+
+    if ($('matDownloadExcelBtn')) {
+      $('matDownloadExcelBtn').addEventListener('click', () => exportReportToExcel('materials'));
+    }
+
+    if ($('matDownloadPdfBtn')) {
+      $('matDownloadPdfBtn').addEventListener('click', () => {
+        const list = getFilteredMaterials();
+        const fSite = $('matFilterSite') ? $('matFilterSite').value : '';
+        const siteLabel = fSite ? findSite(fSite)?.name || 'Site' : 'All Sites';
+        const blob = buildMaterialPdfBytes(list, siteLabel);
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(blob);
+        a.download = `material-stock-list-${todayISO()}.pdf`;
+        a.click();
+        URL.revokeObjectURL(a.href);
+        showToast('Material PDF downloaded!');
+      });
+    }
+
+    if ($('matManageSavedBtn')) {
+      $('matManageSavedBtn').addEventListener('click', () => {
+        renderSavedMaterialsModal();
+        $('savedMaterialsModal').classList.add('open');
+      });
+    }
+    if ($('closeSavedMaterialsBtn')) {
+      $('closeSavedMaterialsBtn').addEventListener('click', () => {
+        $('savedMaterialsModal').classList.remove('open');
+      });
+    }
+    if ($('savedMaterialsModal')) {
+      $('savedMaterialsModal').addEventListener('click', (e) => {
+        if (e.target === $('savedMaterialsModal')) $('savedMaterialsModal').classList.remove('open');
+      });
+    }
+    if ($('savedMaterialsModalList')) {
+      $('savedMaterialsModalList').addEventListener('click', (e) => {
+        const saveBtn = e.target.closest('[data-save-sm]');
+        if (saveBtn) {
+          const idx = Number(saveBtn.dataset.saveSm);
+          const card = saveBtn.closest('[data-sm-idx]');
+          const item = (state.savedMaterials || [])[idx];
+          if (!item || !card) return;
+          const name = card.querySelector('.sm-name').value.trim();
+          if (!name) return;
+          item.name = name;
+          item.spec = card.querySelector('.sm-spec').value.trim();
+          item.unit = card.querySelector('.sm-unit').value || 'Nos';
+          saveData();
+          renderSavedMaterialsCatalog();
+          showToast('Saved material updated.');
+          return;
+        }
+        const delBtn = e.target.closest('[data-del-sm]');
+        if (delBtn) {
+          const idx = Number(delBtn.dataset.delSm);
+          state.savedMaterials.splice(idx, 1);
+          saveData();
+          renderSavedMaterialsCatalog();
+          renderSavedMaterialsModal();
+          showToast('Saved material removed.');
+        }
+      });
     }
   }
 
@@ -3147,6 +3362,10 @@
         file: `saved-invoices-${dateTag}.xls`,
         sheets: () => [buildInvoicesSheet()]
       },
+      materials: {
+        file: `material-stock-list-${dateTag}.xls`,
+        sheets: () => [buildMaterialsSheet(), buildMaterialSiteSummarySheet()]
+      },
       complete: {
         file: `carpenter-complete-report-${dateTag}.xls`,
         sheets: () => [
@@ -3157,7 +3376,8 @@
           buildWeeklySummarySheet(),
           buildAttendanceHistorySheet(),
           buildPaymentHistorySheet(),
-          buildInvoicesSheet()
+          buildInvoicesSheet(),
+          buildMaterialsSheet()
         ]
       }
     };
@@ -3165,6 +3385,378 @@
     const entry = builders[reportKey] || builders.complete;
     downloadExcelWorkbook(entry.file, entry.sheets());
     showToast(`Excel downloaded: ${entry.file}`);
+  }
+
+  // --- Material Management & Stock List ---
+  const DEFAULT_SAVED_MATERIALS = [
+    { name: 'Screw', spec: '8*16', unit: 'Nos' },
+    { name: 'Screw', spec: '8*19', unit: 'Nos' },
+    { name: 'Screw', spec: '8*25', unit: 'Nos' },
+    { name: 'Screw', spec: '8*32', unit: 'Nos' },
+    { name: 'Screw', spec: '8*38', unit: 'Nos' },
+    { name: 'Screw', spec: '8*50', unit: 'Nos' },
+    { name: 'Screw', spec: '10*75', unit: 'Nos' },
+    { name: 'Rowel Plug', spec: '6mm', unit: 'Packs' },
+    { name: 'Hinges', spec: '0 crank', unit: 'Nos' },
+    { name: 'Hinges', spec: '8 crank', unit: 'Nos' },
+    { name: 'Oval Bracket', spec: '', unit: 'Sets' },
+    { name: 'Drawer Lock', spec: '', unit: 'Nos' },
+    { name: 'Slider', spec: '400', unit: 'Nos' },
+    { name: 'Handle Screw', spec: '22mm', unit: 'Nos' },
+    { name: 'Pro Bond', spec: '500ml', unit: 'Nos' },
+    { name: 'Handle Small', spec: '', unit: 'Nos' },
+    { name: 'Handle Big', spec: '', unit: 'Nos' },
+    { name: 'L Clamp', spec: '', unit: 'Nos' },
+    { name: 'Leg', spec: '', unit: 'Nos' },
+    { name: 'Tower Bolt', spec: '', unit: 'Nos' },
+    { name: 'Wardrobe Lock', spec: '', unit: 'Nos' }
+  ];
+
+  function seedDefaultMaterials() {
+    if (state.savedMaterialsSeeded) return;
+    DEFAULT_SAVED_MATERIALS.forEach((m) => rememberMaterial(m));
+    state.savedMaterialsSeeded = true;
+  }
+
+  function rememberMaterial(mat) {
+    const name = String(mat?.name || '').trim();
+    const spec = String(mat?.spec || '').trim();
+    if (!name) return;
+    if (!Array.isArray(state.savedMaterials)) state.savedMaterials = [];
+    const existing = state.savedMaterials.find(
+      (m) =>
+        m.name.toLowerCase() === name.toLowerCase() &&
+        String(m.spec || '').trim().toLowerCase() === spec.toLowerCase()
+    );
+    if (existing) {
+      existing.name = name;
+      existing.spec = spec;
+      existing.unit = mat.unit || 'Nos';
+    } else {
+      state.savedMaterials.push({
+        name,
+        spec,
+        unit: mat.unit || 'Nos'
+      });
+    }
+  }
+
+  function renderSavedMaterialsCatalog() {
+    const list = state.savedMaterials || [];
+    const sel = $('matSavedSelect');
+    if (sel) {
+      sel.innerHTML = ['<option value="">-- Pick Saved Material (or type new) --</option>']
+        .concat(
+          list.map(
+            (m, idx) =>
+              `<option value="${idx}">${esc(m.name)}${m.spec ? ` (${esc(m.spec)})` : ''} [${esc(m.unit || 'Nos')}]</option>`
+          )
+        )
+        .join('');
+    }
+    const dl = $('savedMaterialsDatalist');
+    if (dl) {
+      dl.innerHTML = list
+        .map((m) => `<option value="${esc(m.name)}">${esc(m.spec ? `${m.spec} • ${m.unit}` : m.unit)}</option>`)
+        .join('');
+    }
+  }
+
+  function renderSavedMaterialsModal() {
+    const wrap = $('savedMaterialsModalList');
+    if (!wrap) return;
+    const list = state.savedMaterials || [];
+    if (list.length === 0) {
+      wrap.innerHTML = '<div class="empty-state">No saved materials yet. Add a material request first and it will save automatically.</div>';
+      return;
+    }
+    wrap.innerHTML = list
+      .map(
+        (m, idx) => `
+      <div class="card" style="padding:12px;margin-bottom:10px;" data-sm-idx="${idx}">
+        <div class="form-grid" style="margin-bottom:8px;">
+          <div class="form-group">
+            <label>Material Name</label>
+            <input type="text" class="sm-name" value="${esc(m.name)}" />
+          </div>
+          <div class="form-group">
+            <label>Size / Spec</label>
+            <input type="text" class="sm-spec" value="${esc(m.spec || '')}" />
+          </div>
+          <div class="form-group">
+            <label>Unit</label>
+            <select class="sm-unit">
+              ${['Nos', 'Sets', 'Packs', 'Sheets', 'Sq.ft', 'Boxes', 'Kg', 'Liters', 'Rolls', 'Meters', 'Bags']
+                .map((u) => `<option value="${u}" ${m.unit === u ? 'selected' : ''}>${u}</option>`)
+                .join('')}
+            </select>
+          </div>
+        </div>
+        <div class="btn-row" style="justify-content:flex-end;">
+          <button type="button" class="btn btn-primary btn-sm" data-save-sm="${idx}">Save</button>
+          <button type="button" class="btn btn-danger btn-sm" data-del-sm="${idx}">Delete</button>
+        </div>
+      </div>`
+      )
+      .join('');
+  }
+
+  function getFilteredMaterials() {
+    const fSite = $('matFilterSite') ? $('matFilterSite').value : '';
+    const fStatus = $('matFilterStatus') ? $('matFilterStatus').value : '';
+    const fQuery = ($('matFilterSearch')?.value || '').trim().toLowerCase();
+    let list = [...(state.materialRequests || [])].sort((a, b) => (b.date || '').localeCompare(a.date || ''));
+    if (fSite) list = list.filter((m) => m.siteId === fSite);
+    if (fStatus) list = list.filter((m) => m.status === fStatus);
+    if (fQuery) {
+      list = list.filter((m) => {
+        const sName = (findSite(m.siteId)?.name || '').toLowerCase();
+        return (
+          (m.name || '').toLowerCase().includes(fQuery) ||
+          (m.spec || '').toLowerCase().includes(fQuery) ||
+          (m.note || '').toLowerCase().includes(fQuery) ||
+          sName.includes(fQuery)
+        );
+      });
+    }
+    return list;
+  }
+
+  function renderMaterials() {
+    const sumWrap = $('matSiteSummaryWrap');
+    const listWrap = $('materialListWrap');
+    const allMats = state.materialRequests || [];
+
+    if (sumWrap) {
+      const siteIds = new Set(state.sites.map((s) => s.id));
+      allMats.forEach((m) => {
+        if (m.siteId) siteIds.add(m.siteId);
+      });
+
+      if (siteIds.size === 0 && allMats.length === 0) {
+        sumWrap.innerHTML = '<div class="empty-state">No sites added yet. Add a Client / Site in Tab 4 first, then request materials above.</div>';
+      } else {
+        const rows = [...siteIds].map((id) => {
+          const siteObj = findSite(id) || { id, name: 'Unassigned / Deleted Site' };
+          const items = allMats.filter((m) => m.siteId === id);
+          const itemBreakdown = new Map();
+          items.forEach((m) => {
+            const key = `${m.name}${m.spec ? ` (${m.spec})` : ''} [${m.unit || 'Nos'}]`;
+            itemBreakdown.set(key, (itemBreakdown.get(key) || 0) + num(m.qty));
+          });
+          const breakdownText = [...itemBreakdown.entries()]
+            .map(([k, q]) => `${k}: ${q}`)
+            .join(' • ');
+          return {
+            site: siteObj,
+            total: items.length,
+            requested: items.filter((m) => m.status === 'Requested').length,
+            ordered: items.filter((m) => m.status === 'Ordered').length,
+            delivered: items.filter((m) => m.status === 'Delivered').length,
+            used: items.filter((m) => m.status === 'Used').length,
+            breakdownText
+          };
+        });
+        sumWrap.innerHTML = `
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Client / Site</th>
+                  <th>Total</th>
+                  <th>Requested</th>
+                  <th>Ordered</th>
+                  <th>Delivered</th>
+                  <th>Used</th>
+                  <th>Materials &amp; Qty Breakdown</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${rows
+                  .map(
+                    (r) => `
+                  <tr>
+                    <td><button type="button" class="name-link" data-open-site-materials="${esc(r.site.id)}">${esc(r.site.name)}</button></td>
+                    <td><strong>${r.total}</strong></td>
+                    <td>${r.requested}</td>
+                    <td>${r.ordered}</td>
+                    <td class="text-pos">${r.delivered}</td>
+                    <td>${r.used}</td>
+                    <td><small style="color:#334155;">${esc(r.breakdownText || 'No materials requested yet')}</small></td>
+                  </tr>`
+                  )
+                  .join('')}
+              </tbody>
+            </table>
+          </div>`;
+      }
+    }
+
+    if (!listWrap) return;
+    const filtered = getFilteredMaterials();
+    if (filtered.length === 0) {
+      listWrap.innerHTML = '<div class="empty-state">No material requests match the selected filters.</div>';
+      return;
+    }
+
+    listWrap.innerHTML = `
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Date</th>
+              <th>Site</th>
+              <th>Material &amp; Spec</th>
+              <th>Qty</th>
+              <th>Status</th>
+              <th>Note</th>
+              <th>Action</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${filtered
+              .map((m) => {
+                const sName = findSite(m.siteId)?.name || 'Deleted Site';
+                return `
+                <tr>
+                  <td>${esc(m.date)}</td>
+                  <td><button type="button" class="name-link" data-open-site="${esc(m.siteId)}">${esc(sName)}</button></td>
+                  <td>
+                    <strong>${esc(m.name)}</strong>
+                    ${m.spec ? `<br><small style="color:var(--muted)">${esc(m.spec)}</small>` : ''}
+                  </td>
+                  <td><strong>${num(m.qty)} ${esc(m.unit || 'Nos')}</strong></td>
+                  <td>
+                    <select class="mat-row-status" data-mat-id="${esc(m.id)}" style="min-height:32px;padding:3px 6px;border-radius:6px;border:1px solid #cbd5e1;font-size:0.82rem;">
+                      <option value="Requested" ${m.status === 'Requested' ? 'selected' : ''}>Requested</option>
+                      <option value="Ordered" ${m.status === 'Ordered' ? 'selected' : ''}>Ordered</option>
+                      <option value="Delivered" ${m.status === 'Delivered' ? 'selected' : ''}>Delivered / Stock</option>
+                      <option value="Used" ${m.status === 'Used' ? 'selected' : ''}>Used</option>
+                    </select>
+                  </td>
+                  <td>${esc(m.note || '—')}</td>
+                  <td><button type="button" class="btn btn-danger btn-sm" data-del-mat="${esc(m.id)}">Delete</button></td>
+                </tr>`;
+              })
+              .join('')}
+          </tbody>
+        </table>
+      </div>`;
+  }
+
+  function buildMaterialsSheet() {
+    const list = getFilteredMaterials();
+    const rows = list.map((m) => [
+      m.date || '',
+      findSite(m.siteId)?.name || 'Unassigned',
+      m.name || '',
+      m.spec || '',
+      num(m.qty),
+      m.unit || 'Nos',
+      m.status || 'Requested',
+      m.note || ''
+    ]);
+    return {
+      name: 'Materials Stock List',
+      title: 'Site-Wise Material Request & Stock List',
+      subtitle: `Generated on ${todayISO()} (${rows.length} entries)`,
+      headers: ['Date', 'Client / Site', 'Material', 'Size / Spec', 'Qty', 'Unit', 'Status', 'Note'],
+      colWidths: [90, 155, 170, 120, 65, 70, 100, 160],
+      rows
+    };
+  }
+
+  function buildMaterialSiteSummarySheet() {
+    const allMats = state.materialRequests || [];
+    const rows = state.sites.map((s) => {
+      const items = allMats.filter((m) => m.siteId === s.id);
+      return [
+        s.name,
+        items.length,
+        items.filter((m) => m.status === 'Requested').length,
+        items.filter((m) => m.status === 'Ordered').length,
+        items.filter((m) => m.status === 'Delivered').length,
+        items.filter((m) => m.status === 'Used').length
+      ];
+    });
+    return {
+      name: 'Material Site Summary',
+      title: 'Site-Wise Material Stock Summary',
+      subtitle: `Generated on ${todayISO()}`,
+      headers: ['Client / Site', 'Total Items', 'Requested', 'Ordered', 'Delivered / Stock', 'Used'],
+      colWidths: [180, 90, 90, 90, 120, 90],
+      rows
+    };
+  }
+
+  function buildMaterialPdfBytes(list, siteLabel) {
+    const pdfEsc = (s) =>
+      String(s ?? '')
+        .replace(/[^\x20-\x7E]/g, ' ')
+        .replace(/\\/g, '\\\\')
+        .replace(/\(/g, '\\(')
+        .replace(/\)/g, '\\)');
+
+    const lines = [];
+    const textAt = (x, y, size, font, str, rgb = '0.06 0.09 0.16') => {
+      lines.push(`BT /${font} ${size} Tf ${rgb} rg 1 0 0 1 ${x} ${y} Tm (${pdfEsc(str)}) Tj ET`);
+    };
+    const rectFill = (x, y, w, h, rgb) => {
+      lines.push(`${rgb} rg ${x} ${y} ${w} ${h} re f`);
+    };
+    const hLine = (x1, x2, y, rgb = '0.80 0.84 0.89') => {
+      lines.push(`${rgb} RG 0.6 w ${x1} ${y} m ${x2} ${y} l S`);
+    };
+
+    rectFill(45, 756, 505, 42, '0.12 0.23 0.37');
+    textAt(56, 779, 15, 'F2', 'SITE-WISE MATERIAL REQUEST & STOCK LIST', '1 1 1');
+    textAt(56, 764, 9, 'F1', `Vinod Monteiro  |  Filter: ${siteLabel}  |  Date: ${todayISO()}`, '0.85 0.90 0.96');
+
+    let y = 732;
+    rectFill(45, y - 6, 505, 22, '0.94 0.96 0.98');
+    textAt(50, y + 1, 9, 'F2', 'Date', '0.12 0.23 0.37');
+    textAt(110, y + 1, 9, 'F2', 'Site', '0.12 0.23 0.37');
+    textAt(210, y + 1, 9, 'F2', 'Material & Spec', '0.12 0.23 0.37');
+    textAt(395, y + 1, 9, 'F2', 'Qty & Unit', '0.12 0.23 0.37');
+    textAt(475, y + 1, 9, 'F2', 'Status', '0.12 0.23 0.37');
+    hLine(45, 550, y - 6);
+    y -= 22;
+
+    list.slice(0, 32).forEach((m) => {
+      const sName = findSite(m.siteId)?.name || 'Unassigned';
+      const matLabel = m.spec ? `${m.name} (${m.spec})` : m.name;
+      textAt(50, y, 8.5, 'F1', String(m.date || '').slice(0, 10));
+      textAt(110, y, 8.5, 'F1', sName.slice(0, 18));
+      textAt(210, y, 8.5, 'F2', matLabel.slice(0, 34));
+      textAt(395, y, 8.5, 'F1', `${num(m.qty)} ${m.unit || 'Nos'}`.slice(0, 14));
+      textAt(475, y, 8.5, 'F1', String(m.status || 'Requested').slice(0, 14));
+      hLine(45, 550, y - 6);
+      y -= 20;
+    });
+
+    const stream = lines.join('\n');
+    const objs = [
+      '1 0 obj << /Type /Catalog /Pages 2 0 R >> endobj',
+      '2 0 obj << /Type /Pages /Kids [3 0 R] /Count 1 >> endobj',
+      '3 0 obj << /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 4 0 R /F2 5 0 R >> >> /Contents 6 0 R >> endobj',
+      '4 0 obj << /Type /Font /Subtype /Type1 /BaseFont /Helvetica >> endobj',
+      '5 0 obj << /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold >> endobj',
+      `6 0 obj << /Length ${stream.length} >> stream\n${stream}\nendstream endobj`
+    ];
+
+    let pdf = '%PDF-1.4\n';
+    const offsets = [0];
+    for (const o of objs) {
+      offsets.push(pdf.length);
+      pdf += o + '\n';
+    }
+    const xrefPos = pdf.length;
+    pdf += `xref\n0 ${objs.length + 1}\n0000000000 65535 f \n`;
+    for (let i = 1; i <= objs.length; i++) {
+      pdf += String(offsets[i]).padStart(10, '0') + ' 00000 n \n';
+    }
+    pdf += `trailer << /Size ${objs.length + 1} /Root 1 0 R >>\nstartxref\n${xrefPos}\n%%EOF`;
+    return new Blob([pdf], { type: 'application/pdf' });
   }
 
   // --- Full Details & Edit Modals ---
@@ -3311,6 +3903,88 @@
     modal.classList.add('open');
   }
 
+  function openSiteMaterialsModal(siteId) {
+    const s = findSite(siteId) || { id: siteId, name: 'Unassigned / Deleted Site' };
+    const modal = $('personDetailsModal');
+    const title = $('personDetailsTitle');
+    const body = $('personDetailsBody');
+    if (!modal || !body) return;
+
+    const mats = (state.materialRequests || [])
+      .filter((m) => m.siteId === siteId)
+      .sort((a, b) => (b.date || '').localeCompare(a.date || ''));
+
+    const grouped = new Map();
+    mats.forEach((m) => {
+      const key = `${m.name}||${m.spec || ''}||${m.unit || 'Nos'}`;
+      if (!grouped.has(key)) {
+        grouped.set(key, { name: m.name, spec: m.spec || '', unit: m.unit || 'Nos', qty: 0 });
+      }
+      grouped.get(key).qty += num(m.qty);
+    });
+
+    title.textContent = `🧱 ${s.name} — Site Materials & Stock`;
+    body.innerHTML = `
+      <div class="kpi-grid" style="margin-bottom:14px;">
+        <div class="kpi-card kpi-blue"><div class="kpi-label">Total Requests</div><div class="kpi-value">${mats.length}</div></div>
+        <div class="kpi-card kpi-amber"><div class="kpi-label">Requested</div><div class="kpi-value">${mats.filter((m) => m.status === 'Requested').length}</div></div>
+        <div class="kpi-card kpi-teal"><div class="kpi-label">Ordered</div><div class="kpi-value">${mats.filter((m) => m.status === 'Ordered').length}</div></div>
+        <div class="kpi-card kpi-green"><div class="kpi-label">Delivered / Stock</div><div class="kpi-value">${mats.filter((m) => m.status === 'Delivered').length}</div></div>
+      </div>
+
+      <div class="btn-row" style="margin-bottom:12px;">
+        <button type="button" class="btn btn-success btn-sm" data-site-mat-excel="${esc(siteId)}">📊 Download Site Excel</button>
+        <button type="button" class="btn btn-primary btn-sm" data-site-mat-pdf="${esc(siteId)}">📥 Download Site PDF</button>
+      </div>
+
+      <h4 style="margin:10px 0 6px;">Grouped Material Totals (${grouped.size} items)</h4>
+      <div class="table-wrap" style="margin-bottom:14px;">
+        <table>
+          <thead><tr><th>Material</th><th>Size / Spec</th><th>Total Qty</th></tr></thead>
+          <tbody>
+            ${
+              grouped.size
+                ? [...grouped.values()]
+                    .map(
+                      (g) => `<tr>
+                        <td><strong>${esc(g.name)}</strong></td>
+                        <td>${esc(g.spec || '—')}</td>
+                        <td><strong>${g.qty} ${esc(g.unit)}</strong></td>
+                      </tr>`
+                    )
+                    .join('')
+                : '<tr><td colspan="3" style="text-align:center;color:var(--muted);">No materials requested for this site yet.</td></tr>'
+            }
+          </tbody>
+        </table>
+      </div>
+
+      <h4 style="margin:10px 0 6px;">All Material Requests (${mats.length})</h4>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Date</th><th>Material &amp; Spec</th><th>Qty</th><th>Status</th><th>Note</th></tr></thead>
+          <tbody>
+            ${
+              mats.length
+                ? mats
+                    .map(
+                      (m) => `<tr>
+                        <td>${esc(m.date)}</td>
+                        <td><strong>${esc(m.name)}</strong>${m.spec ? ` <small style="color:var(--muted)">(${esc(m.spec)})</small>` : ''}</td>
+                        <td><strong>${num(m.qty)} ${esc(m.unit || 'Nos')}</strong></td>
+                        <td>${esc(m.status || 'Requested')}</td>
+                        <td>${esc(m.note || '—')}</td>
+                      </tr>`
+                    )
+                    .join('')
+                : '<tr><td colspan="5" style="text-align:center;color:var(--muted);">No material requests yet.</td></tr>'
+            }
+          </tbody>
+        </table>
+      </div>`;
+    modal.classList.add('open');
+  }
+
   function openSiteDetailsModal(siteId) {
     const s = findSite(siteId);
     const modal = $('personDetailsModal');
@@ -3322,6 +3996,7 @@
     const invStats = getSiteInvoiceStats(s);
     const att = state.attendance.filter((a) => a.siteId === siteId).sort((a, b) => (b.date || '').localeCompare(a.date || ''));
     const advs = state.clientAdvances.filter((ca) => ca.siteId === siteId).sort((a, b) => (b.date || '').localeCompare(a.date || ''));
+    const mats = (state.materialRequests || []).filter((m) => m.siteId === siteId).sort((a, b) => (b.date || '').localeCompare(a.date || ''));
 
     title.textContent = `🏠 ${s.name} — Full Site Details`;
     body.innerHTML = `
@@ -3357,7 +4032,7 @@
       </div>
 
       <h4 style="margin:10px 0 6px;">Site Attendance Logs (${att.length})</h4>
-      <div class="table-wrap">
+      <div class="table-wrap" style="margin-bottom:14px;">
         <table>
           <thead><tr><th>Date</th><th>Carpenter</th><th>Status</th><th>OT</th><th>Addl ₹</th><th>Earned</th></tr></thead>
           <tbody>
@@ -3377,6 +4052,30 @@
                     })
                     .join('')
                 : '<tr><td colspan="6" style="text-align:center;color:var(--muted);">No attendance logged for this site.</td></tr>'
+            }
+          </tbody>
+        </table>
+      </div>
+
+      <h4 style="margin:10px 0 6px;">Site Materials Requested &amp; Stock (${mats.length})</h4>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Date</th><th>Material &amp; Spec</th><th>Qty</th><th>Status</th><th>Note</th></tr></thead>
+          <tbody>
+            ${
+              mats.length
+                ? mats
+                    .map(
+                      (m) => `<tr>
+                        <td>${esc(m.date)}</td>
+                        <td><strong>${esc(m.name)}</strong>${m.spec ? ` <small style="color:var(--muted)">(${esc(m.spec)})</small>` : ''}</td>
+                        <td><strong>${num(m.qty)} ${esc(m.unit || 'Nos')}</strong></td>
+                        <td>${esc(m.status || 'Requested')}</td>
+                        <td>${esc(m.note || '—')}</td>
+                      </tr>`
+                    )
+                    .join('')
+                : '<tr><td colspan="5" style="text-align:center;color:var(--muted);">No materials requested for this site.</td></tr>'
             }
           </tbody>
         </table>
@@ -3410,12 +4109,14 @@
     $('advDate').value = todayISO();
     $('weekStart').value = shiftDaysISO(-6);
     $('weekEnd').value = todayISO();
+    if ($('matDate')) $('matDate').value = todayISO();
     $('invDate').value = todayISO();
     $('invNumber').value = `INV-${todayISO().replace(/-/g, '')}-01`;
 
     loadMetaFromUrlAndStorage();
     loadLocalData();
     pruneTypingPrefixJunk();
+    seedDefaultMaterials();
     loadDraftFromDate($('attDate').value);
     restoreInvoiceDraft();
     bindEvents();

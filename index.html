@@ -50,6 +50,9 @@
       <button class="tab-btn" data-tab="invoice" type="button">
         <span class="tab-ico" aria-hidden="true">🧾</span> 5. Invoice
       </button>
+      <button class="tab-btn" data-tab="materials" type="button">
+        <span class="tab-ico" aria-hidden="true">🧱</span> 6. Materials
+      </button>
       <button class="tab-btn" data-tab="cloud" type="button">
         <span class="tab-ico" aria-hidden="true">☁️</span> Cloud Sync
       </button>
@@ -127,6 +130,7 @@
             <option value="attendance_history">🗓 Saved Attendance History</option>
             <option value="payment_history">💸 Payment &amp; Advance History</option>
             <option value="invoices">🧾 Saved Invoices History</option>
+            <option value="materials">🧱 Site-Wise Material Stock &amp; Requests</option>
           </select>
         </div>
         <div class="export-bar-actions">
@@ -534,6 +538,124 @@
       </div>
     </section>
 
+    <!-- TAB 6: MATERIAL MANAGEMENT & STOCK LIST -->
+    <section id="tab-materials" class="tab-panel">
+      <div class="card">
+        <div class="card-header">
+          <h2>🧱 Request Material / Add Stock</h2>
+          <button id="matManageSavedBtn" class="btn btn-secondary btn-sm" type="button">✏️ Edit Saved Materials</button>
+        </div>
+        <p class="helper-text">
+          Once you add a material, it saves automatically. Next time just pick it from <strong>Quick Pick Saved Material</strong> and enter the <strong>Qty</strong>!
+        </p>
+        <form id="materialForm">
+          <div class="form-grid">
+            <div class="form-group">
+              <label for="matSiteSelect">Client / Site *</label>
+              <select id="matSiteSelect" required>
+                <option value="">-- Select Client / Site --</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label for="matDate">Request Date</label>
+              <input id="matDate" type="date" />
+            </div>
+            <div class="form-group">
+              <label for="matSavedSelect">⚡ Quick Pick Saved Material</label>
+              <select id="matSavedSelect">
+                <option value="">-- Pick Saved Material (or type new) --</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label for="matName">Material Name *</label>
+              <input id="matName" type="text" list="savedMaterialsDatalist" placeholder="e.g. 18mm Marine Plywood" required />
+            </div>
+            <div class="form-group">
+              <label for="matSpec">Size / Spec / Brand</label>
+              <input id="matSpec" type="text" placeholder="e.g. 8x4 ft, Century" />
+            </div>
+            <div class="form-group">
+              <label for="matUnit">Unit</label>
+              <select id="matUnit">
+                <option value="Nos">Nos</option>
+                <option value="Sets">Sets</option>
+                <option value="Packs">Packs</option>
+                <option value="Sheets">Sheets</option>
+                <option value="Sq.ft">Sq.ft</option>
+                <option value="Boxes">Boxes</option>
+                <option value="Kg">Kg</option>
+                <option value="Liters">Liters</option>
+                <option value="Rolls">Rolls</option>
+                <option value="Meters">Meters</option>
+                <option value="Bags">Bags</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label for="matQty">Qty *</label>
+              <input id="matQty" type="number" min="0.01" step="0.01" placeholder="e.g. 10" required />
+            </div>
+            <div class="form-group">
+              <label for="matStatus">Status</label>
+              <select id="matStatus">
+                <option value="Requested">Requested</option>
+                <option value="Ordered">Ordered</option>
+                <option value="Delivered">Delivered / In Stock</option>
+                <option value="Used">Used</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label for="matNote">Notes</label>
+              <input id="matNote" type="text" placeholder="e.g. Urgent for kitchen cabinet" />
+            </div>
+          </div>
+          <datalist id="savedMaterialsDatalist"></datalist>
+          <div class="btn-row">
+            <button class="btn btn-success" type="submit">+ Add Material Request</button>
+          </div>
+        </form>
+      </div>
+
+      <div class="card">
+        <div class="card-header">
+          <h2>🏠 Site-Wise Material Summary</h2>
+        </div>
+        <div id="matSiteSummaryWrap"></div>
+      </div>
+
+      <div class="card">
+        <div class="card-header">
+          <h2>📋 Site-Wise Material Request &amp; Stock List</h2>
+          <div class="btn-row no-print" style="margin-top:0;">
+            <button id="matDownloadExcelBtn" class="btn btn-success btn-sm" type="button">📊 Download Excel</button>
+            <button id="matDownloadPdfBtn" class="btn btn-primary btn-sm" type="button">📥 Download PDF</button>
+          </div>
+        </div>
+        <div class="form-grid no-print" style="margin-bottom:12px;">
+          <div class="form-group">
+            <label for="matFilterSite">Filter by Site</label>
+            <select id="matFilterSite">
+              <option value="">All Sites</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label for="matFilterStatus">Filter by Status</label>
+            <select id="matFilterStatus">
+              <option value="">All Statuses</option>
+              <option value="Requested">Requested</option>
+              <option value="Ordered">Ordered</option>
+              <option value="Delivered">Delivered / In Stock</option>
+              <option value="Used">Used</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label for="matFilterSearch">Search Material</label>
+            <input id="matFilterSearch" type="search" placeholder="Search material or spec..." />
+          </div>
+        </div>
+        <div id="materialListWrap"></div>
+      </div>
+    </section>
+
     <!-- TAB 6: CLOUD SYNC -->
     <section id="tab-cloud" class="tab-panel">
       <div class="card">
@@ -767,6 +889,17 @@
           <button class="btn btn-primary" type="submit">Update Attendance</button>
         </div>
       </form>
+    </div>
+  </div>
+
+  <!-- Manage / Edit Saved Materials Modal -->
+  <div id="savedMaterialsModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="savedMaterialsTitle">
+    <div class="modal-card" style="max-width:560px;max-height:85vh;overflow-y:auto;">
+      <div class="card-header" style="margin-bottom:12px;">
+        <h3 id="savedMaterialsTitle" style="margin:0;">✏️ Edit Saved Materials</h3>
+        <button id="closeSavedMaterialsBtn" class="btn btn-secondary btn-sm" type="button">Close</button>
+      </div>
+      <div id="savedMaterialsModalList"></div>
     </div>
   </div>
 
