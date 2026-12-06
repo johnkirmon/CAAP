@@ -542,77 +542,89 @@
     <section id="tab-materials" class="tab-panel">
       <div class="card">
         <div class="card-header">
-          <h2>🧱 Request Material / Add Stock</h2>
-          <button id="matManageSavedBtn" class="btn btn-secondary btn-sm" type="button">✏️ Edit Saved Materials</button>
+          <h2>🧱 Request Material / Add Stock (Tick &amp; Enter Qty)</h2>
+          <div class="btn-row no-print" style="margin-top:0;">
+            <button id="matImportOpenBtn" class="btn btn-primary btn-sm" type="button">📊 Import Excel / Google Sheet</button>
+            <button id="matManageSavedBtn" class="btn btn-secondary btn-sm" type="button">✏️ Edit Saved Materials</button>
+          </div>
         </div>
         <p class="helper-text">
-          Once you add a material, it saves automatically. Next time just pick it from <strong>Quick Pick Saved Material</strong> and enter the <strong>Qty</strong>!
+          Select a <strong>Client / Site</strong>, tick the materials you need, enter <strong>Qty</strong>, and click <strong>+ Request Ticked Materials</strong>.
         </p>
-        <form id="materialForm">
-          <div class="form-grid">
-            <div class="form-group">
-              <label for="matSiteSelect">Client / Site *</label>
-              <select id="matSiteSelect" required>
-                <option value="">-- Select Client / Site --</option>
-              </select>
-            </div>
-            <div class="form-group">
-              <label for="matDate">Request Date</label>
-              <input id="matDate" type="date" />
-            </div>
-            <div class="form-group">
-              <label for="matSavedSelect">⚡ Quick Pick Saved Material</label>
-              <select id="matSavedSelect">
-                <option value="">-- Pick Saved Material (or type new) --</option>
-              </select>
-            </div>
-            <div class="form-group">
-              <label for="matName">Material Name *</label>
-              <input id="matName" type="text" list="savedMaterialsDatalist" placeholder="e.g. 18mm Marine Plywood" required />
-            </div>
-            <div class="form-group">
-              <label for="matSpec">Size / Spec / Brand</label>
-              <input id="matSpec" type="text" placeholder="e.g. 8x4 ft, Century" />
-            </div>
-            <div class="form-group">
-              <label for="matUnit">Unit</label>
-              <select id="matUnit">
-                <option value="Nos">Nos</option>
-                <option value="Sets">Sets</option>
-                <option value="Packs">Packs</option>
-                <option value="Sheets">Sheets</option>
-                <option value="Sq.ft">Sq.ft</option>
-                <option value="Boxes">Boxes</option>
-                <option value="Kg">Kg</option>
-                <option value="Liters">Liters</option>
-                <option value="Rolls">Rolls</option>
-                <option value="Meters">Meters</option>
-                <option value="Bags">Bags</option>
-              </select>
-            </div>
-            <div class="form-group">
-              <label for="matQty">Qty *</label>
-              <input id="matQty" type="number" min="0.01" step="0.01" placeholder="e.g. 10" required />
-            </div>
-            <div class="form-group">
-              <label for="matStatus">Status</label>
-              <select id="matStatus">
-                <option value="Requested">Requested</option>
-                <option value="Ordered">Ordered</option>
-                <option value="Delivered">Delivered / In Stock</option>
-                <option value="Used">Used</option>
-              </select>
-            </div>
-            <div class="form-group">
-              <label for="matNote">Notes</label>
-              <input id="matNote" type="text" placeholder="e.g. Urgent for kitchen cabinet" />
-            </div>
+        <div class="form-grid" style="margin-bottom:12px;">
+          <div class="form-group">
+            <label for="matSiteSelect">Client / Site *</label>
+            <select id="matSiteSelect">
+              <option value="">-- Select Client / Site --</option>
+            </select>
           </div>
-          <datalist id="savedMaterialsDatalist"></datalist>
-          <div class="btn-row">
-            <button class="btn btn-success" type="submit">+ Add Material Request</button>
+          <div class="form-group">
+            <label for="matDate">Request Date</label>
+            <input id="matDate" type="date" />
           </div>
-        </form>
+          <div class="form-group">
+            <label for="matStatus">Status</label>
+            <select id="matStatus">
+              <option value="Requested">Requested</option>
+              <option value="Ordered">Ordered</option>
+              <option value="Delivered">Delivered / In Stock</option>
+              <option value="Used">Used</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label for="matChecklistSearch">Search Saved Materials</label>
+            <input id="matChecklistSearch" type="search" placeholder="Filter material or size..." />
+          </div>
+        </div>
+
+        <div id="matChecklistWrap" style="margin-bottom:12px;"></div>
+        <div class="btn-row" style="margin-bottom:14px;">
+          <button id="matSubmitCheckedBtn" class="btn btn-success" type="button">✓ Request Ticked Materials</button>
+        </div>
+
+        <details class="inv-more-details">
+          <summary>➕ Add New Material to Saved List (and optionally request now)</summary>
+          <form id="materialForm" style="margin-top:12px;">
+            <div class="form-grid">
+              <div class="form-group">
+                <label for="matName">Material Name *</label>
+                <input id="matName" type="text" list="savedMaterialsDatalist" placeholder="e.g. 18mm Marine Plywood" required />
+              </div>
+              <div class="form-group">
+                <label for="matSpec">Size / Spec / Brand</label>
+                <input id="matSpec" type="text" placeholder="e.g. 8x4 ft, Century" />
+              </div>
+              <div class="form-group">
+                <label for="matUnit">Unit</label>
+                <select id="matUnit">
+                  <option value="Nos">Nos</option>
+                  <option value="Sets">Sets</option>
+                  <option value="Packs">Packs</option>
+                  <option value="Sheets">Sheets</option>
+                  <option value="Sq.ft">Sq.ft</option>
+                  <option value="Boxes">Boxes</option>
+                  <option value="Kg">Kg</option>
+                  <option value="Liters">Liters</option>
+                  <option value="Rolls">Rolls</option>
+                  <option value="Meters">Meters</option>
+                  <option value="Bags">Bags</option>
+                </select>
+              </div>
+              <div class="form-group">
+                <label for="matQty">Qty (Optional if saving only)</label>
+                <input id="matQty" type="number" min="0" step="0.01" placeholder="e.g. 10" />
+              </div>
+              <div class="form-group">
+                <label for="matNote">Notes</label>
+                <input id="matNote" type="text" placeholder="e.g. Urgent for kitchen cabinet" />
+              </div>
+            </div>
+            <datalist id="savedMaterialsDatalist"></datalist>
+            <div class="btn-row">
+              <button class="btn btn-primary btn-sm" type="submit">+ Save &amp; Request Material</button>
+            </div>
+          </form>
+        </details>
       </div>
 
       <div class="card">
@@ -926,6 +938,143 @@
           <button class="btn btn-primary" type="submit">Update Attendance</button>
         </div>
       </form>
+    </div>
+  </div>
+
+  <!-- Edit Payment / Advance Modal -->
+  <div id="editPaymentModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="editPayTitle">
+    <div class="modal-card">
+      <h3 id="editPayTitle">✏️ Edit Payment / Advance</h3>
+      <form id="editPaymentForm">
+        <input id="epId" type="hidden" />
+        <input id="epKind" type="hidden" />
+        <div class="form-group" style="margin-bottom:10px;">
+          <label>Carpenter / Site</label>
+          <input id="epPersonName" type="text" disabled />
+        </div>
+        <div class="form-group" style="margin-bottom:10px;">
+          <label for="epDate">Date</label>
+          <input id="epDate" type="date" required />
+        </div>
+        <div class="form-group" style="margin-bottom:10px;">
+          <label for="epAmount">Amount (₹) *</label>
+          <input id="epAmount" type="number" min="1" step="1" required />
+        </div>
+        <div class="form-group" style="margin-bottom:10px;">
+          <label for="epReceivedBy">Received / Paid By</label>
+          <input id="epReceivedBy" type="text" placeholder="e.g. Vinod / Cash / GPay" />
+        </div>
+        <div class="form-group" style="margin-bottom:14px;">
+          <label for="epNote">Note</label>
+          <input id="epNote" type="text" />
+        </div>
+        <div class="btn-row" style="justify-content:flex-end;">
+          <button id="cancelEditPayBtn" class="btn btn-secondary" type="button">Cancel</button>
+          <button class="btn btn-primary" type="submit">Update Payment</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Edit Material Request Modal -->
+  <div id="editMaterialModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="editMatTitle">
+    <div class="modal-card">
+      <h3 id="editMatTitle">✏️ Edit Material Request</h3>
+      <form id="editMaterialForm">
+        <input id="emId" type="hidden" />
+        <div class="form-group" style="margin-bottom:10px;">
+          <label for="emDate">Date</label>
+          <input id="emDate" type="date" required />
+        </div>
+        <div class="form-group" style="margin-bottom:10px;">
+          <label for="emSite">Client / Site</label>
+          <select id="emSite" required></select>
+        </div>
+        <div class="form-group" style="margin-bottom:10px;">
+          <label for="emName">Material Name *</label>
+          <input id="emName" type="text" required />
+        </div>
+        <div class="form-group" style="margin-bottom:10px;">
+          <label for="emSpec">Size / Spec</label>
+          <input id="emSpec" type="text" />
+        </div>
+        <div class="form-grid" style="margin-bottom:10px;">
+          <div class="form-group">
+            <label for="emQty">Qty *</label>
+            <input id="emQty" type="number" min="0.01" step="0.01" required />
+          </div>
+          <div class="form-group">
+            <label for="emUnit">Unit</label>
+            <select id="emUnit">
+              <option value="Nos">Nos</option>
+              <option value="Sets">Sets</option>
+              <option value="Packs">Packs</option>
+              <option value="Sheets">Sheets</option>
+              <option value="Sq.ft">Sq.ft</option>
+              <option value="Boxes">Boxes</option>
+              <option value="Kg">Kg</option>
+              <option value="Liters">Liters</option>
+              <option value="Rolls">Rolls</option>
+              <option value="Meters">Meters</option>
+              <option value="Bags">Bags</option>
+            </select>
+          </div>
+        </div>
+        <div class="form-group" style="margin-bottom:10px;">
+          <label for="emStatus">Status</label>
+          <select id="emStatus">
+            <option value="Requested">Requested</option>
+            <option value="Ordered">Ordered</option>
+            <option value="Delivered">Delivered / In Stock</option>
+            <option value="Used">Used</option>
+          </select>
+        </div>
+        <div class="form-group" style="margin-bottom:14px;">
+          <label for="emNote">Note</label>
+          <input id="emNote" type="text" />
+        </div>
+        <div class="btn-row" style="justify-content:flex-end;">
+          <button id="cancelEditMatBtn" class="btn btn-secondary" type="button">Cancel</button>
+          <button class="btn btn-primary" type="submit">Update Material</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Import Materials from Excel / CSV / Google Sheet Modal -->
+  <div id="importMaterialsModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="importMatTitle">
+    <div class="modal-card" style="max-width:600px;max-height:88vh;overflow-y:auto;">
+      <div class="card-header" style="margin-bottom:10px;">
+        <h3 id="importMatTitle" style="margin:0;">📊 Import Materials (Excel / Google Sheet)</h3>
+        <button id="closeImportMatBtn" class="btn btn-secondary btn-sm" type="button">Close</button>
+      </div>
+      <p class="helper-text">
+        Copy rows from <strong>Excel</strong> or <strong>Google Sheets</strong> (columns: <code>Item Name, Size, Qty, Unit</code>) and paste below, OR upload a <code>.csv</code> file, OR paste a published Google Sheet CSV link.
+      </p>
+      <div class="form-group" style="margin-bottom:10px;">
+        <label for="impMatSite">Target Site (optional — if selected, items with Qty &gt; 0 will also be requested for this site)</label>
+        <select id="impMatSite">
+          <option value="">-- Save to Material List Only --</option>
+        </select>
+      </div>
+      <div class="form-group" style="margin-bottom:10px;">
+        <label for="impMatSheetUrl">Google Sheet CSV URL (Optional)</label>
+        <div class="btn-row" style="margin-top:0;">
+          <input id="impMatSheetUrl" type="url" placeholder="https://docs.google.com/spreadsheets/d/.../export?format=csv" style="flex:1;" />
+          <button id="impMatFetchUrlBtn" class="btn btn-secondary btn-sm" type="button">Fetch Sheet</button>
+        </div>
+      </div>
+      <div class="form-group" style="margin-bottom:10px;">
+        <label for="impMatFile">Or Upload Excel CSV (.csv / .tsv)</label>
+        <input id="impMatFile" type="file" accept=".csv,.tsv,.txt" />
+      </div>
+      <div class="form-group" style="margin-bottom:12px;">
+        <label for="impMatText">Paste Rows from Excel / Google Sheets</label>
+        <textarea id="impMatText" rows="6" placeholder="Screw&#9;8*16&#9;500&#9;Nos&#10;Hinges&#9;0 crank&#9;22&#9;Nos" style="width:100%;padding:10px;border:1px solid #cbd5e1;border-radius:8px;font-family:monospace;font-size:0.85rem;"></textarea>
+      </div>
+      <div class="btn-row" style="justify-content:flex-end;">
+        <button id="impMatRunBtn" class="btn btn-success" type="button">📥 Import Materials</button>
+      </div>
     </div>
   </div>
 

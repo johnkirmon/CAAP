@@ -1,4 +1,4 @@
-const CACHE_NAME = 'carpenter-app-v20';
+const CACHE_NAME = 'carpenter-app-v21';
 const ASSETS = [
   './',
   './index.html',

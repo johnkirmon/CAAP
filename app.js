@@ -9,12 +9,17 @@
     d.setDate(d.getDate() + days);
     return d.toISOString().slice(0, 10);
   };
+  const fmtDate = (iso) => {
+    if (!iso) return '';
+    const m = String(iso).match(/^(\d{4})-(\d{2})-(\d{2})$/);
+    return m ? `${m[3]}-${m[2]}-${m[1]}` : String(iso);
+  };
   const dayLabel = (iso) => {
     if (!iso) return '';
     const d = new Date(iso + 'T00:00:00');
-    if (Number.isNaN(d.getTime())) return iso;
+    if (Number.isNaN(d.getTime())) return fmtDate(iso);
     const days = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
-    return `${iso} (${days[d.getDay()]})`;
+    return `${fmtDate(iso)} (${days[d.getDay()]})`;
   };
   const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
   const num = (v) => {
@@ -326,6 +331,13 @@
         .join('');
       $('matIndentSite').value = prevIndentSite;
     }
+    if ($('impMatSite')) {
+      const prevImpSite = $('impMatSite').value;
+      $('impMatSite').innerHTML = ['<option value="">-- Save to Material List Only --</option>']
+        .concat(state.sites.map((s) => `<option value="${esc(s.id)}">${esc(s.name)}</option>`))
+        .join('');
+      $('impMatSite').value = prevImpSite;
+    }
 
     const carpOptions = ['<option value="">-- Select Carpenter --</option>']
       .concat(state.carpenters.map((c) => `<option value="${esc(c.id)}">${esc(c.name)} (${money(c.dailyRate)}/day)</option>`))
@@ -364,7 +376,6 @@
         <td><button type="button" class="name-link" data-open-carp="${esc(c.id)}">${esc(c.name)}</button></td>
         <td>${esc(c.phone || '—')}</td>
         <td>${money(c.dailyRate)}</td>
-        <td>${money(c.startingAdvance)}</td>
         <td>
           <button class="btn btn-secondary btn-sm" data-edit-carp="${esc(c.id)}" type="button">Edit</button>
           <button class="btn btn-danger btn-sm" data-del-carp="${esc(c.id)}" type="button">Delete</button>
@@ -381,7 +392,6 @@
               <th>Name</th>
               <th>Phone</th>
               <th>Daily Wage</th>
-              <th>Starting Advance</th>
               <th>Action</th>
             </tr>
           </thead>
@@ -608,16 +618,13 @@
       return;
     }
 
-    const summaries = getSiteSummaries();
-    const rows = summaries
-      .map(({ site, laborCost, advancesReceived, balance }) => {
+    const rows = state.sites
+      .map((site) => {
         return `
         <tr>
-          <td><button type="button" class="name-link" data-open-site="${esc(site.id)}">${esc(site.name)}</button><br><small style="color:var(--muted)">${esc(site.address || '')}</small></td>
+          <td><button type="button" class="name-link" data-open-site="${esc(site.id)}">${esc(site.name)}</button></td>
           <td>${esc(site.contactPerson || '—')}<br><small style="color:var(--muted)">${esc(site.phone || '')}</small></td>
-          <td>${money(advancesReceived)}</td>
-          <td>${money(laborCost)}</td>
-          <td class="${balance >= 0 ? 'text-pos' : 'text-neg'}">${money(balance)}</td>
+          <td>${esc(site.address || '—')}</td>
           <td>
             <button class="btn btn-secondary btn-sm" data-edit-site="${esc(site.id)}" type="button">Edit</button>
             <button class="btn btn-danger btn-sm" data-del-site="${esc(site.id)}" type="button">Delete</button>
@@ -633,9 +640,7 @@
             <tr>
               <th>Client / Site</th>
               <th>Contact</th>
-              <th>Client Advances</th>
-              <th>Labor Cost</th>
-              <th>Site Balance</th>
+              <th>Address</th>
               <th>Action</th>
             </tr>
           </thead>
@@ -798,13 +803,16 @@
                         : `data-del-adv="${esc(tx.id)}"`;
                   return `
                   <tr>
-                    <td>${esc(tx.date)}</td>
+                    <td>${esc(fmtDate(tx.date))}</td>
                     <td>${nameBtn}</td>
                     <td><span class="badge ${badgeCls}">${tx.kind}</span></td>
                     <td><strong>${money(tx.amount)}</strong></td>
                     <td>${esc(tx.receivedBy || '—')}</td>
                     <td>${esc(tx.note || '—')}</td>
-                    <td><button class="btn btn-danger btn-sm" ${delAttr} type="button">Delete</button></td>
+                    <td>
+                      <button class="btn btn-secondary btn-sm" data-edit-tx="${esc(tx.kind)}|${esc(tx.id)}" type="button">Edit</button>
+                      <button class="btn btn-danger btn-sm" ${delAttr} type="button">Delete</button>
+                    </td>
                   </tr>`;
                 })
                 .join('')}
@@ -1596,7 +1604,7 @@
                 (inv) => `
               <tr>
                 <td><strong>${esc(inv.invNumber)}</strong></td>
-                <td>${esc(inv.invDate)}</td>
+                <td>${esc(fmtDate(inv.invDate))}</td>
                 <td>${esc(inv.clientName)}</td>
                 <td>${money(inv.subtotal)}</td>
                 <td>${money(inv.advancePaid)}</td>
@@ -2140,8 +2148,46 @@
         saveData();
         renderAll();
         showToast('Client advance deleted.');
+        return;
+      }
+      const editTxBtn = e.target.closest('[data-edit-tx]');
+      if (editTxBtn) {
+        const [kind, id] = editTxBtn.dataset.editTx.split('|');
+        openEditPaymentModal(kind, id);
       }
     });
+
+    if ($('cancelEditPayBtn')) {
+      $('cancelEditPayBtn').addEventListener('click', () => $('editPaymentModal').classList.remove('open'));
+    }
+    if ($('editPaymentModal')) {
+      $('editPaymentModal').addEventListener('click', (e) => {
+        if (e.target === $('editPaymentModal')) $('editPaymentModal').classList.remove('open');
+      });
+    }
+    if ($('editPaymentForm')) {
+      $('editPaymentForm').addEventListener('submit', (e) => {
+        e.preventDefault();
+        const id = $('epId').value;
+        const kind = $('epKind').value;
+        const list =
+          kind === 'Wage Paid'
+            ? state.wagePayments
+            : kind === 'Client Advance'
+              ? state.clientAdvances
+              : state.carpenterAdvances;
+        const rec = list.find((x) => x.id === id);
+        if (!rec) return;
+        rec.date = $('epDate').value || rec.date;
+        rec.amount = num($('epAmount').value);
+        rec.receivedBy = $('epReceivedBy').value.trim();
+        rec.note = $('epNote').value.trim();
+        $('editPaymentModal').classList.remove('open');
+        saveData();
+        renderAll();
+        showToast('Payment updated.');
+      });
+    }
 
     // Global Click Handlers for Date Full Details, Name Full Details, Edit Attendance, Lock Toggle
     document.addEventListener('click', (e) => {
@@ -2761,68 +2807,209 @@
       $('expInvoicesExcelBtn').addEventListener('click', () => exportReportToExcel('invoices'));
     }
 
-    // Material Management Events
-    if ($('matSavedSelect')) {
-      $('matSavedSelect').addEventListener('change', () => {
-        const idx = $('matSavedSelect').value;
-        if (idx === '') return;
-        const m = (state.savedMaterials || [])[Number(idx)];
-        if (!m) return;
-        $('matName').value = m.name || '';
-        $('matSpec').value = m.spec || '';
-        $('matUnit').value = m.unit || 'Nos';
-        $('matQty').focus();
+    // Material Management Events (Checklist Tick + Qty, Add New, Edit Qty, Import Excel/Google Sheet)
+    if ($('matChecklistSearch')) {
+      $('matChecklistSearch').addEventListener('input', renderMaterialChecklist);
+    }
+
+    if ($('matChecklistWrap')) {
+      $('matChecklistWrap').addEventListener('input', (e) => {
+        if (!e.target.classList.contains('mat-chk-qty')) return;
+        const row = e.target.closest('tr[data-chk-idx]');
+        if (!row) return;
+        const cb = row.querySelector('.mat-chk-cb');
+        if (cb && num(e.target.value) > 0) cb.checked = true;
       });
     }
 
-    if ($('matName')) {
-      $('matName').addEventListener('change', () => {
-        const val = $('matName').value.trim().toLowerCase();
-        const match = (state.savedMaterials || []).find((m) => m.name.toLowerCase() === val);
-        if (match) {
-          if (!$('matSpec').value.trim()) $('matSpec').value = match.spec || '';
-          $('matUnit').value = match.unit || 'Nos';
+    if ($('matSubmitCheckedBtn')) {
+      $('matSubmitCheckedBtn').addEventListener('click', () => {
+        const siteId = $('matSiteSelect') ? $('matSiteSelect').value : '';
+        if (!siteId) {
+          showToast('Please select a Client / Site first.');
+          return;
         }
+        const date = $('matDate')?.value || todayISO();
+        const status = $('matStatus')?.value || 'Requested';
+        const indentNo = getIndentNo(date, siteId);
+        const rows = document.querySelectorAll('#matChecklistWrap tr[data-chk-idx]');
+        let added = 0;
+
+        if (!Array.isArray(state.materialRequests)) state.materialRequests = [];
+        rows.forEach((tr) => {
+          const cb = tr.querySelector('.mat-chk-cb');
+          const qtyEl = tr.querySelector('.mat-chk-qty');
+          const noteEl = tr.querySelector('.mat-chk-note');
+          if (!cb || !cb.checked) return;
+          const qty = num(qtyEl?.value);
+          if (qty <= 0) return;
+          const idx = Number(tr.dataset.chkIdx);
+          const m = (state.savedMaterials || [])[idx];
+          if (!m) return;
+          state.materialRequests.push({
+            id: uid(),
+            indentNo,
+            siteId,
+            date,
+            name: m.name,
+            spec: m.spec || '',
+            unit: m.unit || 'Nos',
+            qty,
+            status,
+            note: noteEl ? noteEl.value.trim() : '',
+            createdAt: new Date().toISOString()
+          });
+          added += 1;
+        });
+
+        if (added === 0) {
+          showToast('Tick at least one material and enter Qty > 0.');
+          return;
+        }
+        if ($('matIndentDate')) $('matIndentDate').value = date;
+        saveData();
+        renderAll();
+        showToast(`Added ${added} material(s) to ${indentNo}.`);
       });
     }
 
     if ($('materialForm')) {
       $('materialForm').addEventListener('submit', (e) => {
         e.preventDefault();
-        const siteId = $('matSiteSelect').value;
         const name = $('matName').value.trim();
-        const qty = num($('matQty').value);
-        if (!siteId || !name || qty <= 0) return;
+        if (!name) return;
         const spec = $('matSpec').value.trim();
         const unit = $('matUnit').value || 'Nos';
-        const status = $('matStatus').value || 'Requested';
-        const date = $('matDate').value || todayISO();
+        rememberMaterial({ name, spec, unit });
+
+        const siteId = $('matSiteSelect') ? $('matSiteSelect').value : '';
+        const qty = num($('matQty').value);
+        const date = $('matDate')?.value || todayISO();
+        const status = $('matStatus')?.value || 'Requested';
         const note = $('matNote').value.trim();
 
-        if (!Array.isArray(state.materialRequests)) state.materialRequests = [];
-        const indentNo = getIndentNo(date, siteId);
-        state.materialRequests.push({
-          id: uid(),
-          indentNo,
-          siteId,
-          date,
-          name,
-          spec,
-          unit,
-          qty,
-          status,
-          note,
-          createdAt: new Date().toISOString()
-        });
-        rememberMaterial({ name, spec, unit });
-        if ($('matIndentDate')) $('matIndentDate').value = date;
+        let msg = `"${name}" saved to checklist.`;
+        if (qty > 0 && siteId) {
+          if (!Array.isArray(state.materialRequests)) state.materialRequests = [];
+          const indentNo = getIndentNo(date, siteId);
+          state.materialRequests.push({
+            id: uid(),
+            indentNo,
+            siteId,
+            date,
+            name,
+            spec,
+            unit,
+            qty,
+            status,
+            note,
+            createdAt: new Date().toISOString()
+          });
+          if ($('matIndentDate')) $('matIndentDate').value = date;
+          msg = `Saved & requested ${name} (${indentNo}).`;
+        } else if (qty > 0 && !siteId) {
+          msg = `"${name}" saved to checklist. Select a Site to request Qty.`;
+        }
 
+        $('matName').value = '';
+        $('matSpec').value = '';
         $('matQty').value = '';
         $('matNote').value = '';
-        if ($('matSavedSelect')) $('matSavedSelect').value = '';
         saveData();
         renderAll();
-        showToast(`Material request added (${indentNo}).`);
+        showToast(msg);
+      });
+    }
+
+    // Import Materials from Excel / CSV / Google Sheet
+    if ($('matImportOpenBtn')) {
+      $('matImportOpenBtn').addEventListener('click', () => {
+        $('importMaterialsModal').classList.add('open');
+      });
+    }
+    if ($('closeImportMatBtn')) {
+      $('closeImportMatBtn').addEventListener('click', () => {
+        $('importMaterialsModal').classList.remove('open');
+      });
+    }
+    if ($('importMaterialsModal')) {
+      $('importMaterialsModal').addEventListener('click', (e) => {
+        if (e.target === $('importMaterialsModal')) $('importMaterialsModal').classList.remove('open');
+      });
+    }
+    if ($('impMatFile')) {
+      $('impMatFile').addEventListener('change', (e) => {
+        const file = e.target.files?.[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = () => {
+          $('impMatText').value = String(reader.result || '');
+          showToast('File loaded! Click Import Materials.');
+        };
+        reader.readAsText(file);
+        e.target.value = '';
+      });
+    }
+    if ($('impMatFetchUrlBtn')) {
+      $('impMatFetchUrlBtn').addEventListener('click', async () => {
+        const url = ($('impMatSheetUrl').value || '').trim();
+        if (!url) {
+          showToast('Paste a Google Sheet CSV URL first.');
+          return;
+        }
+        try {
+          const res = await fetch(url);
+          if (!res.ok) throw new Error(`HTTP ${res.status}`);
+          $('impMatText').value = await res.text();
+          showToast('Google Sheet loaded! Click Import Materials.');
+        } catch (err) {
+          showToast('Could not fetch URL. Make sure sheet is published as CSV, or copy-paste rows below.');
+        }
+      });
+    }
+    if ($('impMatRunBtn')) {
+      $('impMatRunBtn').addEventListener('click', () => {
+        const raw = $('impMatText').value;
+        const parsed = parseImportMaterialsText(raw);
+        if (parsed.length === 0) {
+          showToast('No valid material rows found.');
+          return;
+        }
+        const targetSite = $('impMatSite').value;
+        const date = $('matDate')?.value || todayISO();
+        const indentNo = targetSite ? getIndentNo(date, targetSite) : '';
+        let reqCount = 0;
+        if (!Array.isArray(state.materialRequests)) state.materialRequests = [];
+
+        parsed.forEach((p) => {
+          rememberMaterial({ name: p.name, spec: p.spec, unit: p.unit });
+          if (targetSite && p.qty > 0) {
+            state.materialRequests.push({
+              id: uid(),
+              indentNo,
+              siteId: targetSite,
+              date,
+              name: p.name,
+              spec: p.spec,
+              unit: p.unit,
+              qty: p.qty,
+              status: 'Requested',
+              note: 'Imported',
+              createdAt: new Date().toISOString()
+            });
+            reqCount += 1;
+          }
+        });
+
+        $('impMatText').value = '';
+        $('importMaterialsModal').classList.remove('open');
+        saveData();
+        renderAll();
+        showToast(
+          reqCount
+            ? `Imported ${parsed.length} materials & requested ${reqCount} for site.`
+            : `Imported ${parsed.length} materials into Saved List!`
+        );
       });
     }
 
@@ -2921,12 +3108,47 @@
       });
 
       $('materialListWrap').addEventListener('click', (e) => {
+        const editBtn = e.target.closest('[data-edit-mat]');
+        if (editBtn) {
+          openEditMaterialModal(editBtn.dataset.editMat);
+          return;
+        }
         const delBtn = e.target.closest('[data-del-mat]');
         if (!delBtn) return;
         state.materialRequests = (state.materialRequests || []).filter((m) => m.id !== delBtn.dataset.delMat);
         saveData();
         renderAll();
         showToast('Material request deleted.');
+      });
+    }
+
+    if ($('cancelEditMatBtn')) {
+      $('cancelEditMatBtn').addEventListener('click', () => $('editMaterialModal').classList.remove('open'));
+    }
+    if ($('editMaterialModal')) {
+      $('editMaterialModal').addEventListener('click', (e) => {
+        if (e.target === $('editMaterialModal')) $('editMaterialModal').classList.remove('open');
+      });
+    }
+    if ($('editMaterialForm')) {
+      $('editMaterialForm').addEventListener('submit', (e) => {
+        e.preventDefault();
+        const id = $('emId').value;
+        const m = (state.materialRequests || []).find((x) => x.id === id);
+        if (!m) return;
+        m.date = $('emDate').value || m.date;
+        m.siteId = $('emSite').value || m.siteId;
+        m.name = $('emName').value.trim() || m.name;
+        m.spec = $('emSpec').value.trim();
+        m.qty = num($('emQty').value);
+        m.unit = $('emUnit').value || 'Nos';
+        m.status = $('emStatus').value || 'Requested';
+        m.note = $('emNote').value.trim();
+        rememberMaterial({ name: m.name, spec: m.spec, unit: m.unit });
+        $('editMaterialModal').classList.remove('open');
+        saveData();
+        renderAll();
+        showToast('Material request updated.');
       });
     }
 
@@ -2980,6 +3202,7 @@
           item.unit = card.querySelector('.sm-unit').value || 'Nos';
           saveData();
           renderSavedMaterialsCatalog();
+          renderMaterialChecklist();
           showToast('Saved material updated.');
           return;
         }
@@ -2989,6 +3212,7 @@
           state.savedMaterials.splice(idx, 1);
           saveData();
           renderSavedMaterialsCatalog();
+          renderMaterialChecklist();
           renderSavedMaterialsModal();
           showToast('Saved material removed.');
         }
@@ -3677,6 +3901,104 @@
       </div>`;
   }
 
+  function renderMaterialChecklist() {
+    const wrap = $('matChecklistWrap');
+    if (!wrap) return;
+    const query = ($('matChecklistSearch')?.value || '').trim().toLowerCase();
+    const all = state.savedMaterials || [];
+    const list = all
+      .map((m, idx) => ({ ...m, idx }))
+      .filter((m) => {
+        if (!query) return true;
+        return (
+          (m.name || '').toLowerCase().includes(query) ||
+          (m.spec || '').toLowerCase().includes(query) ||
+          (m.unit || '').toLowerCase().includes(query)
+        );
+      });
+
+    if (list.length === 0) {
+      wrap.innerHTML = '<div class="empty-state">No materials in saved list. Add a material below or import from Excel / Google Sheet.</div>';
+      return;
+    }
+
+    wrap.innerHTML = `
+      <div class="table-wrap" style="max-height:320px;overflow-y:auto;">
+        <table>
+          <thead>
+            <tr>
+              <th style="width:44px;">Tick</th>
+              <th>Material Name</th>
+              <th>Size / Spec</th>
+              <th>Unit</th>
+              <th style="width:105px;">Qty</th>
+              <th>Note</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${list
+              .map(
+                (m) => `
+              <tr data-chk-idx="${m.idx}">
+                <td><input type="checkbox" class="mat-chk-cb" style="width:18px;height:18px;accent-color:var(--success);cursor:pointer;" /></td>
+                <td><strong>${esc(m.name)}</strong></td>
+                <td>${esc(m.spec || '—')}</td>
+                <td>${esc(m.unit || 'Nos')}</td>
+                <td><input type="number" class="mat-chk-qty" min="0" step="0.01" placeholder="Qty" style="width:88px;min-height:32px;padding:4px 8px;border:1px solid #cbd5e1;border-radius:6px;" /></td>
+                <td><input type="text" class="mat-chk-note" placeholder="Optional note" style="width:100%;min-width:110px;min-height:32px;padding:4px 8px;border:1px solid #cbd5e1;border-radius:6px;" /></td>
+              </tr>`
+              )
+              .join('')}
+          </tbody>
+        </table>
+      </div>`;
+  }
+
+  function parseImportMaterialsText(rawText) {
+    const lines = String(rawText || '')
+      .split(/\r?\n/)
+      .map((l) => l.trim())
+      .filter(Boolean);
+    if (lines.length === 0) return [];
+    const results = [];
+    let lastName = '';
+
+    lines.forEach((line, i) => {
+      const cols = (line.includes('\t') ? line.split('\t') : line.split(',')).map((c) =>
+        c.trim().replace(/^"|"$/g, '')
+      );
+      if (i === 0) {
+        const first = (cols[0] || '').toLowerCase();
+        const second = (cols[1] || '').toLowerCase();
+        if (first.includes('item') || first.includes('material') || second === 'size') {
+          return;
+        }
+      }
+      let name = cols[0] || '';
+      const spec = cols[1] || '';
+      const qtyRaw = cols[2] || '';
+      const qtyMatch = String(qtyRaw).match(/[\d.]+/);
+      const qty = qtyMatch ? num(qtyMatch[0]) : 0;
+      let unit = cols[3] || '';
+
+      if (!name && spec && lastName) {
+        name = lastName;
+      }
+      if (!name) return;
+      lastName = name;
+
+      if (!unit) {
+        const lowerQ = String(qtyRaw).toLowerCase();
+        if (lowerQ.includes('pack')) unit = 'Packs';
+        else if (lowerQ.includes('set')) unit = 'Sets';
+        else if (lowerQ.includes('sheet')) unit = 'Sheets';
+        else unit = 'Nos';
+      }
+      results.push({ name, spec, qty, unit });
+    });
+    return results;
+  }
+
   function renderLiveStock() {
     const wrap = $('matLiveStockWrap');
     if (!wrap) return;
@@ -3708,7 +4030,7 @@
                   <td><button type="button" class="name-link" data-open-site-materials="${esc(m.siteId)}">${esc(sName)}</button></td>
                   <td><strong>${esc(m.name)}</strong>${m.spec ? ` <small style="color:var(--muted)">(${esc(m.spec)})</small>` : ''}</td>
                   <td><span class="badge badge-p">${num(m.qty)} ${esc(m.unit || 'Nos')}</span></td>
-                  <td>${esc(m.date)}</td>
+                  <td>${esc(fmtDate(m.date))}</td>
                   <td><button type="button" class="btn btn-secondary btn-sm" data-mark-mat-used="${esc(m.id)}">✓ Mark Used</button></td>
                 </tr>`;
               })
@@ -3721,6 +4043,7 @@
   function renderMaterials() {
     seedDefaultMaterials();
     renderSavedMaterialsCatalog();
+    renderMaterialChecklist();
     renderMaterialIndent();
     renderLiveStock();
     const sumWrap = $('matSiteSummaryWrap');
@@ -3821,10 +4144,10 @@
                 return `
                 <tr>
                   <td>
-                    <strong>${esc(m.date)}</strong>
+                    <strong>${esc(fmtDate(m.date))}</strong>
                     <br><small style="color:var(--muted)">${esc(ind)}</small>
                   </td>
-                  <td><button type="button" class="name-link" data-open-site="${esc(m.siteId)}">${esc(sName)}</button></td>
+                  <td><button type="button" class="name-link" data-open-site-materials="${esc(m.siteId)}">${esc(sName)}</button></td>
                   <td>
                     <strong>${esc(m.name)}</strong>
                     ${m.spec ? `<br><small style="color:var(--muted)">${esc(m.spec)}</small>` : ''}
@@ -3839,7 +4162,10 @@
                     </select>
                   </td>
                   <td>${esc(m.note || '—')}</td>
-                  <td><button type="button" class="btn btn-danger btn-sm" data-del-mat="${esc(m.id)}">Delete</button></td>
+                  <td>
+                    <button type="button" class="btn btn-secondary btn-sm" data-edit-mat="${esc(m.id)}">Edit</button>
+                    <button type="button" class="btn btn-danger btn-sm" data-del-mat="${esc(m.id)}">Delete</button>
+                  </td>
                 </tr>`;
               })
               .join('')}
@@ -3962,6 +4288,49 @@
     }
     pdf += `trailer << /Size ${objs.length + 1} /Root 1 0 R >>\nstartxref\n${xrefPos}\n%%EOF`;
     return new Blob([pdf], { type: 'application/pdf' });
+  }
+
+  function openEditPaymentModal(kind, id) {
+    const list =
+      kind === 'Wage Paid'
+        ? state.wagePayments
+        : kind === 'Client Advance'
+          ? state.clientAdvances
+          : state.carpenterAdvances;
+    const rec = list.find((x) => x.id === id);
+    const modal = $('editPaymentModal');
+    if (!rec || !modal) return;
+    const personName =
+      kind === 'Client Advance'
+        ? findSite(rec.siteId)?.name || 'Site'
+        : findCarpenter(rec.carpenterId)?.name || 'Carpenter';
+    $('epId').value = rec.id;
+    $('epKind').value = kind;
+    $('epPersonName').value = `${kind} — ${personName}`;
+    $('epDate').value = rec.date || todayISO();
+    $('epAmount').value = String(num(rec.amount));
+    $('epReceivedBy').value = rec.receivedBy || '';
+    $('epNote').value = rec.note || '';
+    modal.classList.add('open');
+  }
+
+  function openEditMaterialModal(matId) {
+    const m = (state.materialRequests || []).find((x) => x.id === matId);
+    const modal = $('editMaterialModal');
+    if (!m || !modal) return;
+    $('emId').value = m.id;
+    $('emDate').value = m.date || todayISO();
+    $('emSite').innerHTML = state.sites
+      .map((s) => `<option value="${esc(s.id)}">${esc(s.name)}</option>`)
+      .join('');
+    $('emSite').value = m.siteId || '';
+    $('emName').value = m.name || '';
+    $('emSpec').value = m.spec || '';
+    $('emQty').value = String(num(m.qty));
+    $('emUnit').value = m.unit || 'Nos';
+    $('emStatus').value = m.status || 'Requested';
+    $('emNote').value = m.note || '';
+    modal.classList.add('open');
   }
 
   // --- Full Details & Edit Modals ---
@@ -4174,7 +4543,7 @@
                 ? mats
                     .map(
                       (m) => `<tr>
-                        <td>${esc(m.date)}</td>
+                        <td>${esc(fmtDate(m.date))}</td>
                         <td><strong>${esc(m.name)}</strong>${m.spec ? ` <small style="color:var(--muted)">(${esc(m.spec)})</small>` : ''}</td>
                         <td><strong>${num(m.qty)} ${esc(m.unit || 'Nos')}</strong></td>
                         <td>${esc(m.status || 'Requested')}</td>
@@ -4272,7 +4641,7 @@
                 ? mats
                     .map(
                       (m) => `<tr>
-                        <td>${esc(m.date)}</td>
+                        <td>${esc(fmtDate(m.date))}</td>
                         <td><strong>${esc(m.name)}</strong>${m.spec ? ` <small style="color:var(--muted)">(${esc(m.spec)})</small>` : ''}</td>
                         <td><strong>${num(m.qty)} ${esc(m.unit || 'Nos')}</strong></td>
                         <td>${esc(m.status || 'Requested')}</td>
