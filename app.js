@@ -1075,8 +1075,22 @@
       </div>`;
   }
 
-  // --- Invoice Builder & Direct PDF ---
+  // --- Invoice Builder (Vinod Billing Software + Extra Work) & Direct PDF ---
+  let invSqftItems = [{ itemName: 'KITCHEN', elevation: 'A', h: 0, w: 0, minusH: 0, minusW: 0 }];
   let invItems = [{ description: 'Carpentry Work / Labor', unit: 'qty', qty: 1, widthMm: 0, heightMm: 0, rate: 0 }];
+
+  function computeSqftItemMetrics(it, sqftRate) {
+    const h = num(it.h);
+    const w = num(it.w);
+    const minusH = num(it.minusH);
+    const minusW = num(it.minusW);
+    const grossMm = h * w;
+    const minusMm = minusH * minusW;
+    const netMm = Math.max(0, grossMm - minusMm);
+    const sqft = Number((netMm / 92903.04).toFixed(2));
+    const price = sqft * num(sqftRate);
+    return { h, w, minusH, minusW, grossMm, minusMm, netMm, sqft, price };
+  }
 
   function computeInvItemMetrics(it) {
     const unit = it.unit || 'qty';
@@ -1113,8 +1127,26 @@
     const clientPhone = $('invClientPhone').value.trim();
     const clientAddress = $('invClientAddress').value.trim();
     const advancePaid = num($('invAdvancePaid').value);
+    const sqftRate = $('invSqftRate') ? num($('invSqftRate').value) : 150;
+    const discountPct = $('invDiscountPct') ? num($('invDiscountPct').value) : 0;
     const notes = $('invNotes').value.trim();
     const template = $('invTemplate') ? $('invTemplate').value : 'slate';
+
+    const sqftItems = invSqftItems.map((it) => {
+      const m = computeSqftItemMetrics(it, sqftRate);
+      return {
+        itemName: String(it.itemName || '').trim(),
+        elevation: String(it.elevation || '').trim(),
+        h: m.h,
+        w: m.w,
+        minusH: m.minusH,
+        minusW: m.minusW,
+        netMm: m.netMm,
+        sqft: m.sqft,
+        price: m.price
+      };
+    });
+
     const items = invItems.map((it) => {
       const m = computeInvItemMetrics(it);
       return {
@@ -1129,7 +1161,13 @@
         amount: m.amount
       };
     });
-    const subtotal = items.reduce((s, it) => s + it.amount, 0);
+
+    const totalSqft = Number(sqftItems.reduce((s, it) => s + it.sqft, 0).toFixed(2));
+    const totalSqftCost = sqftItems.reduce((s, it) => s + it.price, 0);
+    const totalExtraCost = items.reduce((s, it) => s + it.amount, 0);
+    const billTotal = totalSqftCost + totalExtraCost;
+    const discountAmount = billTotal * (discountPct / 100);
+    const subtotal = billTotal - discountAmount;
     const balanceDue = subtotal - advancePaid;
     return {
       siteId: $('invSiteSelect') ? $('invSiteSelect').value : '',
@@ -1140,6 +1178,14 @@
       clientName,
       clientPhone,
       clientAddress,
+      sqftRate,
+      discountPct,
+      discountAmount,
+      sqftItems,
+      totalSqft,
+      totalSqftCost,
+      totalExtraCost,
+      billTotal,
       items,
       subtotal,
       advancePaid,
@@ -1163,7 +1209,53 @@
     return `${it.description} (${num(it.qty)} Qty @ ${money(it.rate)})`;
   }
 
+  function renderSqftItems() {
+    const wrap = $('invSqftItemsWrap');
+    if (!wrap) return;
+    const sqftRate = $('invSqftRate') ? num($('invSqftRate').value) : 150;
+    wrap.innerHTML = `
+      <div class="table-wrap">
+        <table style="min-width:680px;">
+          <thead>
+            <tr>
+              <th>#</th>
+              <th>Item Name</th>
+              <th>Elev.</th>
+              <th>H (mm)</th>
+              <th>W (mm)</th>
+              <th>Minus H</th>
+              <th>Minus W</th>
+              <th>Sq.ft</th>
+              <th>Price</th>
+              <th></th>
+            </tr>
+          </thead>
+          <tbody>
+            ${invSqftItems
+              .map((it, idx) => {
+                const m = computeSqftItemMetrics(it, sqftRate);
+                return `
+              <tr data-sqft-idx="${idx}">
+                <td>${idx + 1}</td>
+                <td><input type="text" class="sq-name" placeholder="e.g. KITCHEN" value="${esc(it.itemName || '')}" style="min-width:110px;min-height:32px;padding:4px 6px;border:1px solid #cbd5e1;border-radius:6px;" /></td>
+                <td><input type="text" class="sq-elev" placeholder="A" value="${esc(it.elevation || '')}" style="width:46px;min-height:32px;padding:4px 6px;border:1px solid #cbd5e1;border-radius:6px;" /></td>
+                <td><input type="number" class="sq-h" min="0" step="1" placeholder="H" value="${esc(it.h || '')}" style="width:74px;min-height:32px;padding:4px 6px;border:1px solid #cbd5e1;border-radius:6px;" /></td>
+                <td><input type="number" class="sq-w" min="0" step="1" placeholder="W" value="${esc(it.w || '')}" style="width:74px;min-height:32px;padding:4px 6px;border:1px solid #cbd5e1;border-radius:6px;" /></td>
+                <td><input type="number" class="sq-mh" min="0" step="1" placeholder="0" value="${esc(it.minusH || '')}" style="width:68px;min-height:32px;padding:4px 6px;border:1px solid #cbd5e1;border-radius:6px;" /></td>
+                <td><input type="number" class="sq-mw" min="0" step="1" placeholder="0" value="${esc(it.minusW || '')}" style="width:68px;min-height:32px;padding:4px 6px;border:1px solid #cbd5e1;border-radius:6px;" /></td>
+                <td class="sq-sqft"><strong>${m.sqft}</strong></td>
+                <td class="sq-price"><strong>${money(m.price)}</strong></td>
+                <td><button type="button" class="btn btn-danger btn-sm" data-del-sqft="${idx}">✕</button></td>
+              </tr>`;
+              })
+              .join('')}
+          </tbody>
+        </table>
+      </div>`;
+  }
+
   function renderInvoiceItems() {
+    renderSqftItems();
     const wrap = $('invItemsWrap');
     if (!wrap) return;
     const savedList = state.savedInvoiceItems || [];
@@ -1352,7 +1444,10 @@
       clientPhone: $('invClientPhone').value,
       clientAddress: $('invClientAddress').value,
       advancePaid: $('invAdvancePaid').value,
+      sqftRate: $('invSqftRate') ? $('invSqftRate').value : '150',
+      discountPct: $('invDiscountPct') ? $('invDiscountPct').value : '0',
       notes: $('invNotes').value,
+      sqftItems: invSqftItems.map((it) => ({ ...it })),
       items: invItems.map((it) => ({ ...it }))
     };
     saveData({ sync });
@@ -1370,7 +1465,19 @@
     if (d.clientPhone !== undefined) $('invClientPhone').value = d.clientPhone;
     if (d.clientAddress !== undefined) $('invClientAddress').value = d.clientAddress;
     if (d.advancePaid !== undefined) $('invAdvancePaid').value = d.advancePaid;
+    if (d.sqftRate !== undefined && $('invSqftRate')) $('invSqftRate').value = d.sqftRate;
+    if (d.discountPct !== undefined && $('invDiscountPct')) $('invDiscountPct').value = d.discountPct;
     if (d.notes !== undefined) $('invNotes').value = d.notes;
+    if (Array.isArray(d.sqftItems) && d.sqftItems.length > 0) {
+      invSqftItems = d.sqftItems.map((it) => ({
+        itemName: it.itemName || '',
+        elevation: it.elevation || '',
+        h: num(it.h),
+        w: num(it.w),
+        minusH: num(it.minusH),
+        minusW: num(it.minusW)
+      }));
+    }
     if (Array.isArray(d.items) && d.items.length > 0) {
       invItems = d.items.map((it) => ({
         description: it.description || '',
@@ -1390,9 +1497,11 @@
 
     if ($('invLiveTotalsBar')) {
       $('invLiveTotalsBar').innerHTML = `
-        <div class="inv-tot-box"><span>Items</span><strong>${inv.items.length}</strong></div>
-        <div class="inv-tot-box"><span>Total Bill</span><strong>${money(inv.subtotal)}</strong></div>
-        <div class="inv-tot-box"><span>Advance / Paid</span><strong>${money(inv.advancePaid)}</strong></div>
+        <div class="inv-tot-box"><span>Total Sq.ft</span><strong>${inv.totalSqft.toFixed(2)} Sq.ft</strong></div>
+        <div class="inv-tot-box"><span>Sq.ft Cost</span><strong>${money(inv.totalSqftCost)}</strong></div>
+        <div class="inv-tot-box"><span>Extra Work</span><strong>${money(inv.totalExtraCost)}</strong></div>
+        <div class="inv-tot-box"><span>Net Bill${inv.discountPct > 0 ? ` (-${inv.discountPct}%)` : ''}</span><strong>${money(inv.subtotal)}</strong></div>
+        <div class="inv-tot-box"><span>Advance</span><strong>${money(inv.advancePaid)}</strong></div>
         <div class="inv-tot-box highlight"><span>Balance Due</span><strong>${money(inv.balanceDue)}</strong></div>
       `;
     }
@@ -1443,36 +1552,84 @@
         </div>
       </div>
 
-      <div class="table-wrap">
-        <table>
-          <thead>
-            <tr>
-              <th>#</th>
-              <th>Description</th>
-              <th>Qty</th>
-              <th>Rate</th>
-              <th style="text-align:right;">Amount</th>
-            </tr>
-          </thead>
-          <tbody>
-            ${inv.items
-              .map(
-                (it, i) => `
-              <tr>
-                <td>${i + 1}</td>
-                <td>${esc(it.description)}</td>
-                <td>${esc(it.qtyLabel || it.qty)}</td>
-                <td>${money(it.rate)}</td>
-                <td style="text-align:right;"><strong>${money(it.amount)}</strong></td>
-              </tr>`
-              )
-              .join('')}
-          </tbody>
-        </table>
-      </div>
+      ${
+        inv.sqftItems && inv.sqftItems.some((x) => x.sqft > 0 || x.itemName)
+          ? `<div class="table-wrap" style="margin-bottom:12px;">
+              <table>
+                <thead>
+                  <tr>
+                    <th>#</th>
+                    <th>Sq.ft Item (Elevation)</th>
+                    <th>Size (mm)</th>
+                    <th>Sq.ft</th>
+                    <th>Rate</th>
+                    <th style="text-align:right;">Price</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  ${inv.sqftItems
+                    .filter((x) => x.sqft > 0 || x.itemName)
+                    .map(
+                      (it, i) => `
+                    <tr>
+                      <td>${i + 1}</td>
+                      <td><strong>${esc(it.itemName || 'Item')}</strong>${it.elevation ? ` (${esc(it.elevation)})` : ''}</td>
+                      <td>${it.h}×${it.w}${it.minusH && it.minusW ? ` <small style="color:var(--muted)">(-${it.minusH}×${it.minusW})</small>` : ''}</td>
+                      <td>${it.sqft}</td>
+                      <td>${money(inv.sqftRate)}</td>
+                      <td style="text-align:right;"><strong>${money(it.price)}</strong></td>
+                    </tr>`
+                    )
+                    .join('')}
+                  <tr style="background:#f8fafc;">
+                    <td colspan="3"><strong>Sq.ft Items Total</strong></td>
+                    <td><strong>${inv.totalSqft.toFixed(2)}</strong></td>
+                    <td></td>
+                    <td style="text-align:right;"><strong>${money(inv.totalSqftCost)}</strong></td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>`
+          : ''
+      }
+
+      ${
+        inv.items.some((x) => x.amount > 0 || x.description !== 'Carpentry Work / Labor')
+          ? `<div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>#</th>
+                    <th>Extra Work / Item</th>
+                    <th>Qty</th>
+                    <th>Rate</th>
+                    <th style="text-align:right;">Amount</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  ${inv.items
+                    .filter((x) => x.amount > 0 || x.description !== 'Carpentry Work / Labor')
+                    .map(
+                      (it, i) => `
+                    <tr>
+                      <td>${i + 1}</td>
+                      <td>${esc(it.description)}</td>
+                      <td>${esc(it.qtyLabel || it.qty)}</td>
+                      <td>${money(it.rate)}</td>
+                      <td style="text-align:right;"><strong>${money(it.amount)}</strong></td>
+                    </tr>`
+                    )
+                    .join('')}
+                </tbody>
+              </table>
+            </div>`
+          : ''
+      }
 
       <div class="inv-totals">
-        <div class="inv-total-line"><span>Subtotal</span><span>${money(inv.subtotal)}</span></div>
+        <div class="inv-total-line"><span>Bill Total</span><span>${money(inv.billTotal)}</span></div>
+        ${inv.discountPct > 0 ? `<div class="inv-total-line"><span>Discount (${inv.discountPct}%)</span><span>-${money(inv.discountAmount)}</span></div>` : ''}
+        <div class="inv-total-line"><span>Net Bill</span><span>${money(inv.subtotal)}</span></div>
         <div class="inv-total-line"><span>Less: Advance / Paid</span><span>${money(inv.advancePaid)}</span></div>
         <div class="inv-total-line grand"><span>Balance Due</span><span>${money(inv.balanceDue)}</span></div>
       </div>
@@ -1677,24 +1834,46 @@
     y -= 58;
     rectFill(45, y - 6, 505, 22, theme.tint);
     textAt(52, y + 1, 9, 'F2', 'Description', theme.heading);
-    textAt(260, y + 1, 9, 'F2', 'Qty / Size', theme.heading);
+    textAt(255, y + 1, 9, 'F2', 'Size / Qty', theme.heading);
     textAt(395, y + 1, 9, 'F2', 'Rate', theme.heading);
     textAt(475, y + 1, 9, 'F2', 'Amount', theme.heading);
     hLine(45, 550, y - 6);
     y -= 24;
 
-    inv.items.forEach((it, idx) => {
-      if (y < 120) return;
-      textAt(52, y, 10, 'F1', `${idx + 1}. ${it.description.slice(0, 35)}`);
-      textAt(260, y, 9, 'F1', String(it.qtyLabel || it.qty).slice(0, 26));
-      textAt(395, y, 10, 'F1', rs(it.rate));
-      textAt(475, y, 10, 'F2', rs(it.amount));
+    const activeSqft = (inv.sqftItems || []).filter((x) => x.sqft > 0 || x.itemName);
+    activeSqft.forEach((it, idx) => {
+      if (y < 130) return;
+      const lbl = `${it.itemName || 'Item'}${it.elevation ? ` (${it.elevation})` : ''}`;
+      const sizeTxt = `${it.sqft} Sqft (${it.h}x${it.w})`;
+      textAt(52, y, 9.5, 'F1', `${idx + 1}. ${lbl.slice(0, 32)}`);
+      textAt(255, y, 8.5, 'F1', sizeTxt.slice(0, 26));
+      textAt(395, y, 9.5, 'F1', rs(inv.sqftRate));
+      textAt(475, y, 9.5, 'F2', rs(it.price));
       hLine(45, 550, y - 6);
-      y -= 20;
+      y -= 19;
     });
 
-    y -= 12;
-    textAt(355, y, 10, 'F1', 'Subtotal:');
+    const activeExtra = (inv.items || []).filter((x) => x.amount > 0 || x.description !== 'Carpentry Work / Labor');
+    activeExtra.forEach((it, idx) => {
+      if (y < 130) return;
+      textAt(52, y, 9.5, 'F1', `${activeSqft.length + idx + 1}. ${it.description.slice(0, 32)}`);
+      textAt(255, y, 8.5, 'F1', String(it.qtyLabel || it.qty).slice(0, 26));
+      textAt(395, y, 9.5, 'F1', rs(it.rate));
+      textAt(475, y, 9.5, 'F2', rs(it.amount));
+      hLine(45, 550, y - 6);
+      y -= 19;
+    });
+
+    y -= 10;
+    if (inv.discountPct > 0) {
+      textAt(355, y, 9.5, 'F1', 'Bill Total:');
+      textAt(475, y, 9.5, 'F1', rs(inv.billTotal));
+      y -= 15;
+      textAt(355, y, 9.5, 'F1', `Discount (${inv.discountPct}%):`);
+      textAt(475, y, 9.5, 'F1', '-' + rs(inv.discountAmount));
+      y -= 15;
+    }
+    textAt(355, y, 10, 'F1', 'Net Total:');
     textAt(475, y, 10, 'F1', rs(inv.subtotal));
     y -= 16;
     textAt(355, y, 10, 'F1', 'Less Advance:');
@@ -2351,12 +2530,59 @@
     $('printSummaryBtn').addEventListener('click', () => window.print());
 
     // Invoice Events
-    ['invBizName', 'invBizPhone', 'invNumber', 'invDate', 'invClientName', 'invClientPhone', 'invClientAddress', 'invAdvancePaid', 'invNotes'].forEach((id) => {
+    ['invBizName', 'invBizPhone', 'invNumber', 'invDate', 'invClientName', 'invClientPhone', 'invClientAddress', 'invAdvancePaid', 'invSqftRate', 'invDiscountPct', 'invNotes'].forEach((id) => {
+      if (!$(id)) return;
       $(id).addEventListener('input', () => {
+        if (id === 'invSqftRate') renderSqftItems();
         renderInvoicePreview();
         saveInvoiceDraft({ sync: false });
       });
     });
+
+    if ($('invAddSqftBtn')) {
+      $('invAddSqftBtn').addEventListener('click', () => {
+        invSqftItems.push({ itemName: '', elevation: '', h: 0, w: 0, minusH: 0, minusW: 0 });
+        renderSqftItems();
+        renderInvoicePreview();
+        saveInvoiceDraft({ sync: true });
+      });
+    }
+
+    if ($('invSqftItemsWrap')) {
+      $('invSqftItemsWrap').addEventListener('input', (e) => {
+        const row = e.target.closest('tr[data-sqft-idx]');
+        if (!row) return;
+        const idx = Number(row.dataset.sqftIdx);
+        const it = invSqftItems[idx];
+        if (!it) return;
+        if (e.target.classList.contains('sq-name')) it.itemName = e.target.value;
+        if (e.target.classList.contains('sq-elev')) it.elevation = e.target.value;
+        if (e.target.classList.contains('sq-h')) it.h = num(e.target.value);
+        if (e.target.classList.contains('sq-w')) it.w = num(e.target.value);
+        if (e.target.classList.contains('sq-mh')) it.minusH = num(e.target.value);
+        if (e.target.classList.contains('sq-mw')) it.minusW = num(e.target.value);
+        const sqftRate = $('invSqftRate') ? num($('invSqftRate').value) : 150;
+        const m = computeSqftItemMetrics(it, sqftRate);
+        row.querySelector('.sq-sqft').innerHTML = `<strong>${m.sqft}</strong>`;
+        row.querySelector('.sq-price').innerHTML = `<strong>${money(m.price)}</strong>`;
+        renderInvoicePreview();
+        saveInvoiceDraft({ sync: false });
+      });
+
+      $('invSqftItemsWrap').addEventListener('click', (e) => {
+        const delBtn = e.target.closest('[data-del-sqft]');
+        if (!delBtn) return;
+        const idx = Number(delBtn.dataset.delSqft);
+        if (invSqftItems.length <= 1) {
+          invSqftItems = [{ itemName: '', elevation: '', h: 0, w: 0, minusH: 0, minusW: 0 }];
+        } else {
+          invSqftItems.splice(idx, 1);
+        }
+        renderSqftItems();
+        renderInvoicePreview();
+        saveInvoiceDraft({ sync: true });
+      });
+    }
     $('invTemplate').addEventListener('change', () => {
       renderInvoicePreview();
       saveInvoiceDraft({ sync: true });
@@ -2660,7 +2886,19 @@
         $('invClientAddress').value = inv.clientAddress || '';
         $('invAdvancePaid').value = String(inv.advancePaid || 0);
         $('invNotes').value = inv.notes || '';
+        if ($('invSqftRate')) $('invSqftRate').value = String(inv.sqftRate ?? 150);
+        if ($('invDiscountPct')) $('invDiscountPct').value = String(inv.discountPct ?? 0);
         if ($('invTemplate')) $('invTemplate').value = inv.template || 'slate';
+        invSqftItems = Array.isArray(inv.sqftItems) && inv.sqftItems.length
+          ? inv.sqftItems.map((it) => ({
+              itemName: it.itemName || '',
+              elevation: it.elevation || '',
+              h: num(it.h),
+              w: num(it.w),
+              minusH: num(it.minusH),
+              minusW: num(it.minusW)
+            }))
+          : [{ itemName: 'KITCHEN', elevation: 'A', h: 0, w: 0, minusH: 0, minusW: 0 }];
         invItems = Array.isArray(inv.items) && inv.items.length
           ? inv.items.map((it) => ({
               description: it.description,
@@ -2806,6 +3044,14 @@
       $('repWhatsappBtn').addEventListener('click', () => {
         const key = $('excelReportSelect') ? $('excelReportSelect').value : 'complete';
         openWhatsApp(buildReportWhatsAppText(key));
+      });
+    }
+    if ($('repSharePdfBtn')) {
+      $('repSharePdfBtn').addEventListener('click', async () => {
+        const key = $('excelReportSelect') ? $('excelReportSelect').value : 'complete';
+        const blob = buildReportPdfBytes(key);
+        const filename = `carpenter-report-${key}-${todayISO()}.pdf`;
+        await sharePdfToWhatsAppOrDownload(blob, filename, buildReportWhatsAppText(key));
       });
     }
     if ($('expSiteCarpExcelBtn')) {
@@ -3061,6 +3307,19 @@
         a.click();
         URL.revokeObjectURL(a.href);
         showToast('Supplier Indent PDF downloaded!');
+      });
+    }
+
+    if ($('matIndentSharePdfBtn')) {
+      $('matIndentSharePdfBtn').addEventListener('click', async () => {
+        const list = getIndentMaterials();
+        const iDate = $('matIndentDate') ? $('matIndentDate').value : todayISO();
+        const iSite = $('matIndentSite') ? $('matIndentSite').value : '';
+        const siteLabel = iSite ? findSite(iSite)?.name || 'Site' : 'All Sites';
+        const indentCode = getIndentNo(iDate, iSite);
+        const blob = buildMaterialPdfBytes(list, `${indentCode} | ${fmtDate(iDate)} | ${siteLabel}`);
+        const text = `*MATERIAL INDENT: ${indentCode}* (${fmtDate(iDate)})`;
+        await sharePdfToWhatsAppOrDownload(blob, `supplier-indent-${iDate || todayISO()}.pdf`, text);
       });
     }
 
@@ -4469,6 +4728,98 @@
       `Net Balance Due: *${money(totBal)}*`,
       `Client Advances Recd: ${money(totAdv)}`
     ].join('\n');
+  }
+
+  function buildReportPdfBytes(reportKey) {
+    const pdfEsc = (s) =>
+      String(s ?? '')
+        .replace(/[^\x20-\x7E]/g, ' ')
+        .replace(/\\/g, '\\\\')
+        .replace(/\(/g, '\\(')
+        .replace(/\)/g, '\\)');
+    const rs = (v) => 'Rs. ' + Math.round(num(v)).toLocaleString('en-IN');
+
+    const lines = [];
+    const textAt = (x, y, size, font, str, rgb = '0.06 0.09 0.16') => {
+      lines.push(`BT /${font} ${size} Tf ${rgb} rg 1 0 0 1 ${x} ${y} Tm (${pdfEsc(str)}) Tj ET`);
+    };
+    const rectFill = (x, y, w, h, rgb) => {
+      lines.push(`${rgb} rg ${x} ${y} ${w} ${h} re f`);
+    };
+    const hLine = (x1, x2, y, rgb = '0.80 0.84 0.89') => {
+      lines.push(`${rgb} RG 0.6 w ${x1} ${y} m ${x2} ${y} l S`);
+    };
+
+    const titles = {
+      site_summary: 'SITE-WISE ACCOUNT SUMMARY',
+      carpenter_summary: 'CARPENTER FINANCIAL SUMMARY',
+      weekly_summary: 'WEEKLY WAGE SUMMARY',
+      attendance_history: 'SAVED ATTENDANCE HISTORY',
+      payment_history: 'PAYMENT & ADVANCE HISTORY',
+      invoices: 'SAVED INVOICES SUMMARY',
+      materials: 'MATERIAL STOCK & REQUESTS',
+      complete: 'COMPLETE CARPENTER LEDGER REPORT'
+    };
+    rectFill(45, 756, 505, 42, '0.12 0.23 0.37');
+    textAt(56, 779, 14, 'F2', titles[reportKey] || titles.complete, '1 1 1');
+    textAt(56, 764, 9, 'F1', `Vinod Monteiro (8123612333)  |  Date: ${fmtDate(todayISO())}`, '0.85 0.90 0.96');
+
+    let y = 732;
+    const addRow = (c1, c2, c3, c4) => {
+      if (y < 60) return;
+      textAt(50, y, 9, 'F1', String(c1 || '').slice(0, 28));
+      textAt(230, y, 9, 'F1', String(c2 || '').slice(0, 18));
+      textAt(355, y, 9, 'F1', String(c3 || '').slice(0, 16));
+      textAt(465, y, 9, 'F2', String(c4 || '').slice(0, 16));
+      hLine(45, 550, y - 6);
+      y -= 20;
+    };
+
+    if (reportKey === 'site_summary') {
+      addRow('Client / Site', 'Labor Cost', 'Advances', 'Balance');
+      getSiteSummaries().forEach((s) => addRow(s.site.name, rs(s.laborCost), rs(s.advancesReceived), rs(s.balance)));
+    } else if (reportKey === 'carpenter_summary') {
+      addRow('Carpenter', 'Days', 'Earned', 'Net Balance');
+      getCarpenterSummaries().forEach((c) => addRow(c.carpenter.name, c.workDays, rs(c.totalEarned), rs(c.netBalance)));
+    } else if (reportKey === 'materials') {
+      addRow('Material & Spec', 'Site', 'Qty', 'Status');
+      getFilteredMaterials().slice(0, 30).forEach((m) =>
+        addRow(`${m.name}${m.spec ? ` (${m.spec})` : ''}`, findSite(m.siteId)?.name || 'Site', `${num(m.qty)} ${m.unit}`, m.status)
+      );
+    } else {
+      const carps = getCarpenterSummaries();
+      const sites = getSiteSummaries();
+      addRow('Carpenter', 'Days', 'Earned', 'Balance');
+      carps.slice(0, 16).forEach((c) => addRow(c.carpenter.name, c.workDays, rs(c.totalEarned), rs(c.netBalance)));
+      y -= 10;
+      if (y > 100) {
+        addRow('Client / Site', 'Labor Cost', 'Advances', 'Balance');
+        sites.slice(0, 12).forEach((s) => addRow(s.site.name, rs(s.laborCost), rs(s.advancesReceived), rs(s.balance)));
+      }
+    }
+
+    const stream = lines.join('\n');
+    const objs = [
+      '1 0 obj << /Type /Catalog /Pages 2 0 R >> endobj',
+      '2 0 obj << /Type /Pages /Kids [3 0 R] /Count 1 >> endobj',
+      '3 0 obj << /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 4 0 R /F2 5 0 R >> >> /Contents 6 0 R >> endobj',
+      '4 0 obj << /Type /Font /Subtype /Type1 /BaseFont /Helvetica >> endobj',
+      '5 0 obj << /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold >> endobj',
+      `6 0 obj << /Length ${stream.length} >> stream\n${stream}\nendstream endobj`
+    ];
+    let pdf = '%PDF-1.4\n';
+    const offsets = [0];
+    for (const o of objs) {
+      offsets.push(pdf.length);
+      pdf += o + '\n';
+    }
+    const xrefPos = pdf.length;
+    pdf += `xref\n0 ${objs.length + 1}\n0000000000 65535 f \n`;
+    for (let i = 1; i <= objs.length; i++) {
+      pdf += String(offsets[i]).padStart(10, '0') + ' 00000 n \n';
+    }
+    pdf += `trailer << /Size ${objs.length + 1} /Root 1 0 R >>\nstartxref\n${xrefPos}\n%%EOF`;
+    return new Blob([pdf], { type: 'application/pdf' });
   }
 
   async function sharePdfToWhatsAppOrDownload(blob, filename, fallbackText, phone) {

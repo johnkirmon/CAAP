@@ -136,7 +136,8 @@
         <div class="export-bar-actions">
           <button id="downloadSelectedExcelBtn" class="btn btn-primary btn-sm" type="button">📊 Download Excel</button>
           <button id="downloadCompleteExcelBtn" class="btn btn-success btn-sm" type="button">📦 Complete Report (.xls)</button>
-          <button id="repWhatsappBtn" class="btn btn-success btn-sm" type="button">💬 WhatsApp Report</button>
+          <button id="repSharePdfBtn" class="btn btn-primary btn-sm" type="button">📤 Share PDF (WhatsApp)</button>
+          <button id="repWhatsappBtn" class="btn btn-success btn-sm" type="button">💬 WhatsApp Text</button>
           <button id="printAllReportsBtn" class="btn btn-secondary btn-sm" type="button">🖨 Print</button>
         </div>
       </div>
@@ -453,11 +454,27 @@
           <div id="invSelectedSiteStats" class="inv-site-stats"></div>
         </div>
 
-        <h3 style="margin:14px 0 8px;font-size:0.96rem;color:var(--primary-dark);">2. Work / Invoice Items</h3>
+        <h3 style="margin:14px 0 8px;font-size:0.96rem;color:var(--primary-dark);">2. Sq.ft / Elevation Items (H × W − Area Minus ÷ 92903.04)</h3>
+        <div class="form-grid" style="margin-bottom:10px;">
+          <div class="form-group">
+            <label for="invSqftRate">Client Sq.ft Rate (₹)</label>
+            <input id="invSqftRate" type="number" min="0" step="1" value="150" />
+          </div>
+          <div class="form-group">
+            <label for="invDiscountPct">Discount (%)</label>
+            <input id="invDiscountPct" type="number" min="0" max="100" step="0.1" value="0" />
+          </div>
+        </div>
+        <div id="invSqftItemsWrap"></div>
+        <div class="btn-row" style="margin:8px 0 14px;">
+          <button id="invAddSqftBtn" class="btn btn-secondary btn-sm" type="button">+ Add Elevation / Sq.ft Item</button>
+        </div>
+
+        <h3 style="margin:14px 0 8px;font-size:0.96rem;color:var(--primary-dark);">3. Extra Sections / Work Items (Qty × Rate)</h3>
         <div id="invItemsWrap"></div>
         <datalist id="savedItemsDatalist"></datalist>
         <div class="btn-row" style="margin:10px 0 12px;">
-          <button id="invAddItemBtn" class="btn btn-secondary btn-sm" type="button">+ Add Item</button>
+          <button id="invAddItemBtn" class="btn btn-secondary btn-sm" type="button">+ Add Extra Item</button>
           <select id="invQuickPickItem" style="min-height:34px;padding:4px 10px;border:1px solid #cbd5e1;border-radius:8px;font-size:0.85rem;background:#fff;">
             <option value="">⚡ Add Saved Item...</option>
           </select>
@@ -515,7 +532,7 @@
           <button id="invPrintBtn" class="btn btn-primary" type="button">🖨 Print Invoice</button>
           <button id="invDownloadPdfBtn" class="btn btn-success" type="button">📥 Download PDF</button>
           <button id="invWhatsappBtn" class="btn btn-success" type="button">💬 Send on WhatsApp</button>
-          <button id="invSharePdfBtn" class="btn btn-secondary" type="button">📤 Share PDF (Mobile)</button>
+          <button id="invSharePdfBtn" class="btn btn-primary" type="button">📤 Share PDF (WhatsApp)</button>
           <button id="invSaveBtn" class="btn btn-secondary" type="button">💾 Save to History</button>
         </div>
       </div>
@@ -648,9 +665,10 @@
           </div>
         </div>
         <div class="btn-row no-print" style="margin-bottom:12px;">
-          <button id="matIndentPdfBtn" class="btn btn-primary btn-sm" type="button">📥 Download Supplier Indent PDF</button>
+          <button id="matIndentPdfBtn" class="btn btn-primary btn-sm" type="button">📥 Download Indent PDF</button>
+          <button id="matIndentSharePdfBtn" class="btn btn-primary btn-sm" type="button">📤 Share PDF (WhatsApp)</button>
           <button id="matIndentExcelBtn" class="btn btn-success btn-sm" type="button">📊 Download Indent Excel</button>
-          <button id="matIndentWhatsappBtn" class="btn btn-success btn-sm" type="button">💬 Send on WhatsApp</button>
+          <button id="matIndentWhatsappBtn" class="btn btn-success btn-sm" type="button">💬 WhatsApp Text</button>
           <button id="matIndentCopyBtn" class="btn btn-secondary btn-sm" type="button">📋 Copy Indent Text</button>
         </div>
         <div id="matIndentPreviewWrap"></div>
